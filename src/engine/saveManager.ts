@@ -1,0 +1,212 @@
+import { Character, GameState } from '../types/game';
+
+export const STORAGE_KEY = 'jiuchongtian_simingbu_save_v2';
+export const CORRUPTED_BACKUP_KEY = 'jiuchongtian_simingbu_corrupted_backup';
+export const PRE_MIGRATION_BACKUP_KEY = 'jiuchongtian_simingbu_pre_migration_backup';
+export const CURRENT_SCHEMA_VERSION = 1;
+
+export interface SaveEnvelope {
+  schemaVersion: number;
+  savedAt: string;
+  state: GameState;
+}
+
+export type ParseSaveResult =
+  | { ok: true; envelope: SaveEnvelope; migratedFromVersion: number | null }
+  | { ok: false; error: string };
+
+/**
+ * 補齊單一角色於舊版存檔可能缺少的新欄位
+ */
+function migrateCharacter(raw: Partial<Character>, isPlayer: boolean): Character {
+  const gender = raw.gender === 'male' ? 'male' : 'female';
+  return {
+    id: raw.id ?? (isPlayer ? 'player' : `npc_migrated_${Math.random().toString(36).slice(2, 8)}`),
+    name: typeof raw.name === 'string' && raw.name.trim() ? raw.name : isPlayer ? '雲知微' : '無名仙君',
+    gender,
+    age: typeof raw.age === 'number' ? raw.age : 120,
+    maxAge: typeof raw.maxAge === 'number' ? raw.maxAge : 1000,
+    title: raw.title ?? (isPlayer ? '姻緣司小仙官' : '散仙'),
+    sect: raw.sect ?? '司命閣',
+    location: raw.location ?? (isPlayer ? 'residence' : 'siming'),
+    immortalStatus: raw.immortalStatus ?? '在位仙官',
+    tribulationCount: typeof raw.tribulationCount === 'number' ? raw.tribulationCount : 0,
+    origin: raw.origin ?? '來歷成謎，尚未記載於司命簿。',
+    appearanceDesc: raw.appearanceDesc ?? '仙姿清雅，氣度不凡。',
+    lifeHistory: Array.isArray(raw.lifeHistory) ? raw.lifeHistory : [],
+    realm: raw.realm ?? { name: '散仙境', level: 1, exp: 0, maxExp: 125 },
+    spiritRoot: raw.spiritRoot ?? { type: '雙靈根', elements: ['木', '水'], bonus: 1.4 },
+    traits: Array.isArray(raw.traits) && raw.traits.length > 0 ? raw.traits : ['溫潤'],
+    charm: typeof raw.charm === 'number' ? raw.charm : 70,
+    alchemy: typeof raw.alchemy === 'number' ? raw.alchemy : 20,
+    mood: typeof raw.mood === 'number' ? raw.mood : 80,
+    avatar: raw.avatar ?? {
+      faceShape: 0,
+      skinColor: '#fce7d6',
+      hairStyle: 0,
+      hairColor: '#1f1c1d',
+      eyeShape: 0,
+      eyeColor: '#2b211e',
+      browShape: 0,
+      noseShape: 0,
+      mouthShape: 0,
+      lipColor: '#d47b7b',
+      robeColor: '#3b5e54',
+      robeAccent: '#e6d2aa',
+      accessory: 0,
+    },
+    bio: raw.bio ?? '',
+    relations: raw.relations && typeof raw.relations === 'object' ? raw.relations : {},
+  };
+}
+
+/**
+ * 淨化 GameState：
+ * 依 Q20 與 P0-4 安全規範，強制清除任何殘留的外部 AI API Key 與端點設定，
+ * 避免私密金鑰被持久化至本機 localStorage 或 Supabase 雲端資料庫。
+ */
+export function sanitizeGameState(state: GameState): GameState {
+  return {
+    ...state,
+    gifts: state.gifts && typeof state.gifts === 'object' ? state.gifts : {},
+    wardrobe: state.wardrobe && typeof state.wardrobe === 'object' ? state.wardrobe : {},
+    herbs: state.herbs && typeof state.herbs === 'object' ? state.herbs : {},
+    pills: state.pills && typeof state.pills === 'object' ? state.pills : {},
+    plots: Array.isArray(state.plots) ? state.plots : [],
+    missions: Array.isArray(state.missions) ? state.missions : [],
+    chronicle: Array.isArray(state.chronicle) ? state.chronicle : [],
+    pendingEvent: state.pendingEvent ?? null,
+    aiSettings: {
+      enabled: false,
+      provider: 'local',
+      endpoint: '',
+      apiKey: '',
+      model: '',
+    },
+  };
+}
+
+/**
+ * 解析、驗證並遷移存檔（支援 v0 裸 GameState 與 v1 SaveEnvelope）
+ */
+export function parseAndMigrateSave(rawInput: string | unknown): ParseSaveResult {
+  try {
+    const parsed = typeof rawInput === 'string' ? JSON.parse(rawInput) : rawInput;
+    if (!parsed || typeof parsed !== 'object') {
+      return { ok: false, error: '存檔格式無效（非物件）。' };
+    }
+
+    const record = parsed as Record<string, unknown>;
+    let sourceVersion = 0;
+    let rawState: Record<string, unknown>;
+    let savedAt = new Date().toISOString();
+
+    if (typeof record.schemaVersion === 'number' && record.state && typeof record.state === 'object') {
+      sourceVersion = record.schemaVersion;
+      rawState = record.state as Record<string, unknown>;
+      if (typeof record.savedAt === 'string') savedAt = record.savedAt;
+    } else {
+      // v0 舊格式：直接儲存 GameState
+      rawState = record;
+    }
+
+    if (sourceVersion > CURRENT_SCHEMA_VERSION) {
+      return {
+        ok: false,
+        error: `存檔版本（v${sourceVersion}）高於目前遊戲支援版本（v${CURRENT_SCHEMA_VERSION}）。`,
+      };
+    }
+
+    if (!rawState.player || typeof rawState.player !== 'object' || !Array.isArray(rawState.npcs)) {
+      return { ok: false, error: '存檔缺少必要角色資料（player 或 npcs 損毀）。' };
+    }
+
+    const migratedPlayer = migrateCharacter(rawState.player as Partial<Character>, true);
+    const migratedNpcs = (rawState.npcs as Partial<Character>[]).map((n) => migrateCharacter(n, false));
+
+    const merged: GameState = sanitizeGameState({
+      ...(rawState as unknown as GameState),
+      year: typeof rawState.year === 'number' ? rawState.year : 1,
+      month: typeof rawState.month === 'number' ? rawState.month : 1,
+      actionPoints: typeof rawState.actionPoints === 'number' ? rawState.actionPoints : 3,
+      maxActionPoints: typeof rawState.maxActionPoints === 'number' ? rawState.maxActionPoints : 3,
+      spiritStones: typeof rawState.spiritStones === 'number' ? rawState.spiritStones : 100,
+      player: migratedPlayer,
+      npcs: migratedNpcs,
+    });
+
+    return {
+      ok: true,
+      envelope: {
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        savedAt,
+        state: merged,
+      },
+      migratedFromVersion: sourceVersion < CURRENT_SCHEMA_VERSION ? sourceVersion : null,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? `JSON 解析失敗：${err.message}` : '存檔解析失敗。',
+    };
+  }
+}
+
+export function createSaveEnvelope(state: GameState): SaveEnvelope {
+  return {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    savedAt: new Date().toISOString(),
+    state: sanitizeGameState(state),
+  };
+}
+
+/**
+ * 讀取本機存檔；若遇壞檔則自動備份原始字串，絕不靜默覆寫
+ */
+export function loadLocalSave():
+  | { status: 'empty' }
+  | { status: 'ok'; state: GameState; savedAt: string; migratedFrom: number | null }
+  | { status: 'corrupted'; error: string; backupKey: string } {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return { status: 'empty' };
+
+    const result = parseAndMigrateSave(raw);
+    if (!result.ok) {
+      localStorage.setItem(CORRUPTED_BACKUP_KEY, raw);
+      return { status: 'corrupted', error: result.error, backupKey: CORRUPTED_BACKUP_KEY };
+    }
+
+    if (result.migratedFromVersion !== null) {
+      // 遷移前保留原檔備份
+      localStorage.setItem(PRE_MIGRATION_BACKUP_KEY, raw);
+    }
+
+    return {
+      status: 'ok',
+      state: result.envelope.state,
+      savedAt: result.envelope.savedAt,
+      migratedFrom: result.migratedFromVersion,
+    };
+  } catch (err) {
+    return {
+      status: 'corrupted',
+      error: err instanceof Error ? err.message : '無法存取本機存檔。',
+      backupKey: CORRUPTED_BACKUP_KEY,
+    };
+  }
+}
+
+export function persistLocalSave(state: GameState): boolean {
+  try {
+    const envelope = createSaveEnvelope(state);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(envelope));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function getSaveSummary(state: GameState): string {
+  return `${state.player.name}｜天元 ${state.year} 年 ${state.month} 月｜${state.player.realm.name}${state.player.realm.level}層｜仙晶 ${state.spiritStones}｜人物 ${state.npcs.length} 位`;
+}

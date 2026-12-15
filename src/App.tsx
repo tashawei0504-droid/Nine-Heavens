@@ -5,6 +5,14 @@ import { COSMETIC_ITEMS, GIFT_ITEMS, HERBS, LOCATIONS, PILL_RECIPES } from './da
 import { generateAvatar, randInt } from './engine/generator';
 import { generateNpcDialogue } from './engine/narrativeProvider';
 import {
+  CORRUPTED_BACKUP_KEY,
+  createSaveEnvelope,
+  getSaveSummary,
+  loadLocalSave,
+  parseAndMigrateSave,
+  persistLocalSave,
+} from './engine/saveManager';
+import {
   addChronicle,
   advanceMonth,
   cloneState,
@@ -17,15 +25,18 @@ import {
 import { loadCloudSave, supabase, upsertCloudSave } from './lib/supabase';
 import { ChronicleCategory, GameState, Gender, LocationId } from './types/game';
 
-const STORAGE_KEY = 'jiuchongtian_simingbu_save_v2';
-
 export default function App() {
+  const initialLoad = useRef(loadLocalSave());
+  const [corruptedWarning, setCorruptedWarning] = useState<string | null>(
+    initialLoad.current.status === 'corrupted' ? initialLoad.current.error : null
+  );
+  const [localSaveBlocked, setLocalSaveBlocked] = useState<boolean>(
+    initialLoad.current.status === 'corrupted'
+  );
+
   const [game, setGame] = useState<GameState>(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) return JSON.parse(raw) as GameState;
-    } catch {
-      // ignore
+    if (initialLoad.current.status === 'ok') {
+      return initialLoad.current.state;
     }
     return createInitialGameState();
   });
@@ -40,10 +51,14 @@ export default function App() {
   const [selectedNpcId, setSelectedNpcId] = useState<string | null>(game.npcs[0]?.id ?? null);
   const [lastDialogue, setLastDialogue] = useState<string>('');
   const [logFilter, setLogFilter] = useState<'全部' | ChronicleCategory>('全部');
-  const [showAiModal, setShowAiModal] = useState(false);
 
-  // Supabase 雲端帳號與同步狀態
+  // Supabase 雲端帳號與同步狀態（含 P0-1 競態保護與衝突解決）
   const [user, setUser] = useState<User | null>(null);
+  const [cloudReady, setCloudReady] = useState<boolean>(false);
+  const [cloudConflict, setCloudConflict] = useState<{
+    cloudState: GameState;
+    cloudUpdatedAt?: string;
+  } | null>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('');
@@ -51,9 +66,10 @@ export default function App() {
   const [authMsg, setAuthMsg] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
+  const [syncErrorMsg, setSyncErrorMsg] = useState<string>('');
   const skipNextCloudPush = useRef(false);
 
-  // 監聽 Supabase 登入狀態並載入雲端存檔
+  // 監聽 Supabase 登入狀態
   useEffect(() => {
     if (!supabase) return;
     supabase.auth.getSession().then(({ data }) => {
@@ -67,51 +83,152 @@ export default function App() {
     };
   }, []);
 
-  // 登入後自動讀取雲端存檔（若雲端無存檔則上傳目前本機進度）
+  // 登入後先讀取雲端存檔並處理衝突，完成前絕對禁止自動上傳（P0-1 & P0-2）
   useEffect(() => {
     if (!user) {
+      setCloudReady(false);
+      setCloudConflict(null);
       setSyncStatus('idle');
+      setSyncErrorMsg('');
       return;
     }
     let active = true;
+    setCloudReady(false);
+    setSyncStatus('syncing');
+    setSyncErrorMsg('');
+
     (async () => {
-      setSyncStatus('syncing');
-      const cloud = await loadCloudSave(user.id);
+      const res = await loadCloudSave(user.id);
       if (!active) return;
-      if (cloud && cloud.player && Array.isArray(cloud.npcs)) {
-        skipNextCloudPush.current = true;
-        setGame(cloud);
-        setSelectedNpcId(cloud.npcs[0]?.id ?? null);
-        setSyncStatus('synced');
-      } else {
-        const ok = await upsertCloudSave(user.id, game);
-        if (active) setSyncStatus(ok ? 'synced' : 'error');
+
+      if (res.status === 'error') {
+        // 讀取失敗絕不覆寫雲端，保持 cloudReady = false
+        setSyncStatus('error');
+        setSyncErrorMsg(res.error);
+        return;
+      }
+
+      if (res.status === 'not_found') {
+        const up = await upsertCloudSave(user.id, game);
+        if (!active) return;
+        if (up.ok) {
+          setCloudReady(true);
+          setSyncStatus('synced');
+        } else {
+          setSyncStatus('error');
+          setSyncErrorMsg(up.error ?? '首次上傳失敗');
+        }
+        return;
+      }
+
+      if (res.status === 'found') {
+        const cloudState = res.envelope.state;
+        const localIsFresh =
+          game.year === 1 && game.month === 1 && game.chronicle.length <= 1;
+
+        if (localIsFresh) {
+          skipNextCloudPush.current = true;
+          setGame(cloudState);
+          setSelectedNpcId(cloudState.npcs[0]?.id ?? null);
+          setCloudReady(true);
+          setSyncStatus('synced');
+        } else {
+          // 本機與雲端皆有進度：交由玩家選擇，絕不靜默覆寫
+          setCloudConflict({ cloudState, cloudUpdatedAt: res.updatedAt });
+          setSyncStatus('idle');
+        }
       }
     })();
+
     return () => {
       active = false;
     };
   }, [user?.id]);
 
-  // 本機存檔 + 登入時自動防抖同步雲端
+  // 本機存檔（壞檔鎖定時不覆寫）+ 雲端就緒後自動防抖同步
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(game));
-    } catch {
-      // ignore
+    if (!localSaveBlocked) {
+      persistLocalSave(game);
     }
-    if (!user) return;
+    if (!user || !cloudReady) return;
     if (skipNextCloudPush.current) {
       skipNextCloudPush.current = false;
       return;
     }
     setSyncStatus('syncing');
     const timer = setTimeout(async () => {
-      const ok = await upsertCloudSave(user.id, game);
-      setSyncStatus(ok ? 'synced' : 'error');
+      const up = await upsertCloudSave(user.id, game);
+      setSyncStatus(up.ok ? 'synced' : 'error');
+      if (!up.ok && up.error) setSyncErrorMsg(up.error);
     }, 1000);
     return () => clearTimeout(timer);
-  }, [game, user?.id]);
+  }, [game, user?.id, cloudReady, localSaveBlocked]);
+
+  const handleResolveConflict = async (choice: 'use_cloud' | 'use_local') => {
+    if (!cloudConflict || !user) return;
+    if (choice === 'use_cloud') {
+      skipNextCloudPush.current = true;
+      setGame(cloudConflict.cloudState);
+      setSelectedNpcId(cloudConflict.cloudState.npcs[0]?.id ?? null);
+      setCloudConflict(null);
+      setCloudReady(true);
+      setSyncStatus('synced');
+    } else {
+      setSyncStatus('syncing');
+      const up = await upsertCloudSave(user.id, game);
+      setCloudConflict(null);
+      if (up.ok) {
+        setCloudReady(true);
+        setSyncStatus('synced');
+      } else {
+        setSyncStatus('error');
+        setSyncErrorMsg(up.error ?? '覆寫雲端失敗');
+      }
+    }
+  };
+
+  const handleExportJson = () => {
+    const envelope = createSaveEnvelope(game);
+    const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `nine-heavens-save-y${game.year}m${game.month}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result ?? '');
+      const parsed = parseAndMigrateSave(text);
+      if (!parsed.ok) {
+        alert(`匯入失敗：${parsed.error}`);
+        return;
+      }
+      setLocalSaveBlocked(false);
+      setCorruptedWarning(null);
+      setGame(parsed.envelope.state);
+      setSelectedNpcId(parsed.envelope.state.npcs[0]?.id ?? null);
+      alert('存檔匯入成功！');
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const handleDownloadCorruptedBackup = () => {
+    const raw = localStorage.getItem(CORRUPTED_BACKUP_KEY) ?? '';
+    const blob = new Blob([raw], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'nine-heavens-corrupted-backup.txt';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -596,17 +713,49 @@ export default function App() {
           </button>
           {user ? (
             <button className="btn-jade" onClick={() => setShowAuthModal(true)}>
-              雲端：{syncStatus === 'syncing' ? '同步中...' : syncStatus === 'error' ? '同步異常' : '已同步 ✓'}
+              雲端：{syncStatus === 'syncing' ? '同步中...' : syncStatus === 'error' ? '同步異常' : cloudConflict ? '待選衝突' : '已同步 ✓'}
             </button>
           ) : (
-            <button onClick={() => setShowAuthModal(true)}>登入雲端存檔</button>
+            <button onClick={() => setShowAuthModal(true)}>存檔與雲端</button>
           )}
-          <button onClick={() => setShowAiModal(true)}>
-            AI 接口：{game.aiSettings.enabled ? '已啟用' : '本地模板'}
-          </button>
           <button onClick={handleResetGame}>重開新局</button>
         </div>
       </header>
+
+      {/* 壞檔保護提示條（P0-3） */}
+      {corruptedWarning && (
+        <div
+          style={{
+            marginBottom: 14,
+            padding: '10px 14px',
+            borderRadius: 8,
+            background: '#fdf0ed',
+            border: '1px solid var(--vermilion)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 10,
+            flexWrap: 'wrap',
+            fontSize: 13,
+          }}
+        >
+          <span>
+            <strong>本機存檔異常已暫停自動覆寫：</strong>{corruptedWarning}（原始內容已備份，不會遺失）
+          </span>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button onClick={handleDownloadCorruptedBackup}>下載原始壞檔備份</button>
+            <button
+              className="btn-primary"
+              onClick={() => {
+                setLocalSaveBlocked(false);
+                setCorruptedWarning(null);
+              }}
+            >
+              確認以新局覆寫並恢復存檔
+            </button>
+          </div>
+        </div>
+      )}
 
       <main className="main-grid">
         {/* 左欄：主角仙官名帖 */}
@@ -1582,8 +1731,9 @@ export default function App() {
                     className="btn-jade"
                     onClick={async () => {
                       setSyncStatus('syncing');
-                      const ok = await upsertCloudSave(user.id, game);
-                      setSyncStatus(ok ? 'synced' : 'error');
+                      const up = await upsertCloudSave(user.id, game);
+                      setSyncStatus(up.ok ? 'synced' : 'error');
+                      if (!up.ok && up.error) setSyncErrorMsg(up.error);
                     }}
                   >
                     立即手動上傳
@@ -1591,6 +1741,11 @@ export default function App() {
                   <button onClick={handleLogout}>登出帳號</button>
                   <button className="btn-primary" onClick={() => setShowAuthModal(false)}>關閉</button>
                 </div>
+                {syncErrorMsg && (
+                  <div style={{ fontSize: 12, color: 'var(--vermilion)', marginTop: 8 }}>
+                    錯誤詳情：{syncErrorMsg}
+                  </div>
+                )}
               </div>
             ) : (
               <form onSubmit={handleAuthSubmit}>
@@ -1642,70 +1797,49 @@ export default function App() {
                 </div>
               </form>
             )}
+
+            {/* 本機 JSON 匯出／匯入（Q25） */}
+            <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px dashed var(--border)', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>本機 JSON 備份：</span>
+              <button type="button" onClick={handleExportJson}>匯出存檔 JSON</button>
+              <label style={{ fontSize: 12, cursor: 'pointer', padding: '6px 12px', border: '1px solid var(--border)', borderRadius: 6, background: 'var(--bg-card)' }}>
+                匯入存檔 JSON
+                <input type="file" accept=".json" style={{ display: 'none' }} onChange={handleImportJson} />
+              </label>
+            </div>
           </div>
         </div>
       )}
 
-      {/* 預留 AI 接口設定彈窗 */}
-      {showAiModal && (
-        <div className="modal-backdrop" onClick={() => setShowAiModal(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ marginTop: 0 }}>AI 對話接口設定（選配預留）</h3>
-            <p style={{ fontSize: 12, color: 'var(--ink-muted)', lineHeight: 1.5 }}>
-              預設關閉時完全使用本地規則與詞庫引擎（零成本、零延遲）。若未來想讓 NPC 進行 AI 生成對話，可在此填入任何 OpenAI 相容的 API 端點與自備 Key。
+      {/* 雲端存檔衝突選擇彈窗（P0-1 & Q25） */}
+      {cloudConflict && (
+        <div className="modal-backdrop">
+          <div className="modal-card" style={{ width: 'min(500px, 94vw)' }}>
+            <h3 style={{ marginTop: 0, color: 'var(--vermilion)' }}>偵測到本機與雲端存檔差異</h3>
+            <p style={{ fontSize: 13, lineHeight: 1.6, marginTop: 0 }}>
+              為避免覆蓋你的遊戲進度，請選擇要保留哪一份存檔：
             </p>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, marginBottom: 10 }}>
-              <input
-                type="checkbox"
-                checked={game.aiSettings.enabled}
-                onChange={(e) =>
-                  setGame((prev) => ({
-                    ...prev,
-                    aiSettings: { ...prev.aiSettings, enabled: e.target.checked },
-                  }))
-                }
-              />
-              啟用外部 AI 對話生成
-            </label>
-            <div style={{ fontSize: 12 }}>API Endpoint</div>
-            <input
-              className="input-field"
-              placeholder="https://api.openai.com/v1/chat/completions"
-              value={game.aiSettings.endpoint}
-              onChange={(e) =>
-                setGame((prev) => ({
-                  ...prev,
-                  aiSettings: { ...prev.aiSettings, endpoint: e.target.value },
-                }))
-              }
-            />
-            <div style={{ fontSize: 12 }}>API Key（僅存於本機瀏覽器）</div>
-            <input
-              className="input-field"
-              type="password"
-              placeholder="sk-..."
-              value={game.aiSettings.apiKey}
-              onChange={(e) =>
-                setGame((prev) => ({
-                  ...prev,
-                  aiSettings: { ...prev.aiSettings, apiKey: e.target.value },
-                }))
-              }
-            />
-            <div style={{ fontSize: 12 }}>模型名稱</div>
-            <input
-              className="input-field"
-              value={game.aiSettings.model}
-              onChange={(e) =>
-                setGame((prev) => ({
-                  ...prev,
-                  aiSettings: { ...prev.aiSettings, model: e.target.value },
-                }))
-              }
-            />
-            <div style={{ textAlign: 'right' }}>
-              <button className="btn-primary" onClick={() => setShowAiModal(false)}>
-                儲存並關閉
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ padding: 10, borderRadius: 8, background: '#f6efe2', border: '1px solid var(--border)', fontSize: 12.5 }}>
+                <strong>☁️ 雲端存檔</strong>
+                {cloudConflict.cloudUpdatedAt && (
+                  <span style={{ color: 'var(--ink-muted)', marginLeft: 6 }}>
+                    ({new Date(cloudConflict.cloudUpdatedAt).toLocaleString()})
+                  </span>
+                )}
+                <div style={{ marginTop: 4 }}>{getSaveSummary(cloudConflict.cloudState)}</div>
+              </div>
+              <div style={{ padding: 10, borderRadius: 8, background: '#f6efe2', border: '1px solid var(--border)', fontSize: 12.5 }}>
+                <strong>💻 本機存檔</strong>
+                <div style={{ marginTop: 4 }}>{getSaveSummary(game)}</div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 10, marginTop: 16, justifyContent: 'flex-end' }}>
+              <button className="btn-jade" onClick={() => handleResolveConflict('use_cloud')}>
+                使用雲端存檔
+              </button>
+              <button className="btn-primary" onClick={() => handleResolveConflict('use_local')}>
+                保留本機並覆寫雲端
               </button>
             </div>
           </div>

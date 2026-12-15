@@ -11,38 +11,12 @@ export interface DialogueContext {
 
 /**
  * 文字與對話產生接口：
- * 預設走純本地規則與詞庫模板（零成本、零延遲）；
- * 若未來玩家在設定中啟用 AI 接口，則可呼叫外部 OpenAI-compatible API。
+ * 依 Q20 決策，首版完全使用純本地規則與詞庫模板引擎，不呼叫外部 AI API。
  */
 export async function generateNpcDialogue(
   ctx: DialogueContext,
-  aiSettings: GameState['aiSettings']
+  _aiSettings?: GameState['aiSettings']
 ): Promise<string> {
-  if (aiSettings.enabled && aiSettings.endpoint && aiSettings.apiKey) {
-    try {
-      const prompt = `你是《九重天司命簿》中的角色「${ctx.npc.name}」，身分是${ctx.npc.sect}${ctx.npc.title}，性格為${ctx.npc.traits.join('、')}。玩家「${ctx.player.name}」剛對你進行了「${ctx.action}」互動${ctx.extraText ? `（${ctx.extraText}）` : ''}。請用繁體中文、古風仙俠口吻回覆 1～2 句簡短對話。`;
-      const res = await fetch(aiSettings.endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${aiSettings.apiKey}`,
-        },
-        body: JSON.stringify({
-          model: aiSettings.model || 'gpt-4o-mini',
-          messages: [{ role: 'user', content: prompt }],
-          max_tokens: 120,
-        }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const text = data?.choices?.[0]?.message?.content?.trim();
-        if (text) return text;
-      }
-    } catch {
-      // 失敗時自動無縫退回本地規則引擎
-    }
-  }
-
   return generateLocalDialogue(ctx);
 }
 
