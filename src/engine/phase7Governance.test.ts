@@ -125,5 +125,34 @@ describe('Phase 7 天規、五級刑罰、四幣別經濟與節慶聯動', () =>
     expect(officeSys.careers[npcB].positionId).toBe('tianxing_rank2');
     expect(officeSys.positions['tianxing_chief'].incumbents).toHaveLength(0);
     expect(officeSys.positions['tianxing_rank2'].incumbents).toContain(npcB);
+
+    // 案例 3（P2 滿額降職不超編）：同部門一品 1 人 + 二品 2 人滿額 -> 主官判二級後，二品維持 2 人不超編，主官順降有空缺之三品
+    const [, , npcC, npcD, npcE] = Object.keys(world.registry.lives);
+    [npcC, npcD, npcE].forEach((id) => {
+      const c = ensureCareerRecord(officeSys, id);
+      c.rank = '三品';
+      c.merit = 600;
+      c.performance = 600;
+      c.reputation = 250;
+    });
+    expect(assignOffice(officeSys, npcC, 'yaochi_rank2').ok).toBe(true);
+    expect(assignOffice(officeSys, npcD, 'yaochi_rank2').ok).toBe(true);
+    expect(officeSys.positions['yaochi_rank2'].incumbents).toHaveLength(2);
+    officeSys.careers[npcE].rank = '二品';
+    expect(assignOffice(officeSys, npcE, 'yaochi_chief').ok).toBe(true);
+
+    const f3 = fileLawCase(govSys, world, {
+      accusedLifeId: npcE,
+      offense: '濫權',
+      actualGuilty: true,
+      evidenceScore: 90,
+    });
+    expect(f3.ok).toBe(true);
+    if (!f3.ok) return;
+    expect(adjudicateLawCase(govSys, world, officeSys, tribSys, f3.lawCase.caseId, { punishmentLevel: 2 }).ok).toBe(true);
+    expect(officeSys.positions['yaochi_chief'].incumbents).toHaveLength(0);
+    expect(officeSys.positions['yaochi_rank2'].incumbents).toHaveLength(2);
+    expect(officeSys.careers[npcE].rank).toBe('三品');
+    expect(officeSys.careers[npcE].positionId).toBe('yaochi_rank3');
   });
 });

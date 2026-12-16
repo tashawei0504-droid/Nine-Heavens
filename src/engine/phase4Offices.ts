@@ -347,20 +347,26 @@ export function demoteOfficeOneRank(sys: Phase4OfficeSystem, lifeId: string): Ca
     oldPos.incumbents = oldPos.incumbents.filter((id) => id !== lifeId);
   }
 
-  const targetRank = RANK_ORDER[currentIdx - 1];
-  const targetPosId = getPositionIdForRank(career.departmentId, targetRank);
-  const targetPos = sys.positions[targetPosId];
-  if (targetPos) {
-    if (!targetPos.incumbents.includes(lifeId)) {
-      targetPos.incumbents.push(lifeId);
+  // 往下尋找第一個未滿額之同部門品階職位（避免高階限額槽位超編；六品以下不限編制必可安全落位）
+  for (let idx = currentIdx - 1; idx >= 0; idx -= 1) {
+    const candidateRank = RANK_ORDER[idx];
+    const candidatePosId = getPositionIdForRank(career.departmentId, candidateRank);
+    const candidatePos = sys.positions[candidatePosId];
+    if (
+      candidatePos &&
+      (candidatePos.maxIncumbents === null ||
+        candidatePos.incumbents.length < candidatePos.maxIncumbents)
+    ) {
+      if (!candidatePos.incumbents.includes(lifeId)) {
+        candidatePos.incumbents.push(lifeId);
+      }
+      career.positionId = candidatePos.positionId;
+      career.rank = candidatePos.rank;
+      return career;
     }
-    career.positionId = targetPos.positionId;
-    career.rank = targetPos.rank;
-  } else {
-    career.positionId = null;
-    career.rank = targetRank;
   }
-  return career;
+
+  return resignOffice(sys, lifeId);
 }
 
 /**
