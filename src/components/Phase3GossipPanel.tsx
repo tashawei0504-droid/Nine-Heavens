@@ -10,6 +10,7 @@ import {
   Watchlist,
 } from '../engine/phase3Gossip';
 import { Phase2World } from '../types/phase2';
+import { Phase5RomanceSystem } from '../types/phase5';
 
 export interface Phase3GossipPanelProps {
   world: Phase2World;
@@ -17,6 +18,7 @@ export interface Phase3GossipPanelProps {
   viewer: ViewerPermissions;
   onChangeWatchlist: (next: Watchlist) => void;
   mode: 'gossip' | 'roster';
+  romanceSystem?: Phase5RomanceSystem;
 }
 
 /**
@@ -28,6 +30,7 @@ export const Phase3GossipPanel: React.FC<Phase3GossipPanelProps> = ({
   viewer,
   onChangeWatchlist,
   mode,
+  romanceSystem,
 }) => {
   const [rosterTab, setRosterTab] = useState<RosterTab>('all');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
@@ -117,8 +120,46 @@ export const Phase3GossipPanel: React.FC<Phase3GossipPanelProps> = ({
       </div>
 
       {rosterTab === 'romance' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {roster.romancePairs.length === 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {romanceSystem && Object.values(romanceSystem.threads).filter((t) => !t.hidden || viewer.canReadSecret).length > 0 && (
+            <div>
+              <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6, color: 'var(--vermilion)' }}>
+                紅線牽引（相遇與因果線・非強制愛情）
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {Object.values(romanceSystem.threads)
+                  .filter((t) => !t.hidden || viewer.canReadSecret)
+                  .slice(0, 12)
+                  .map((t) => {
+                    const a = world.registry.lives[t.lifeAId];
+                    const b = world.registry.lives[t.lifeBId];
+                    if (!a || !b) return null;
+                    return (
+                      <div key={t.id} className="npc-card" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div>
+                          <strong>
+                            {a.name} × {b.name}
+                          </strong>
+                          <span className="tag tag-red" style={{ marginLeft: 6 }}>
+                            {t.type}
+                          </span>
+                          <span className="tag" style={{ marginLeft: 4 }}>
+                            牽引度 {t.strength}
+                          </span>
+                        </div>
+                        <button
+                          onClick={() => onChangeWatchlist(toggleWatchPair(watchlist, a.lifeId, b.lifeId))}
+                        >
+                          ☆ 追蹤姻緣
+                        </button>
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
+
+          {roster.romancePairs.length === 0 && (!romanceSystem || Object.keys(romanceSystem.threads).length === 0) && (
             <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
               目前尚無公開的姻緣線，隨著月度推進將陸續浮現三界情緣。
             </div>

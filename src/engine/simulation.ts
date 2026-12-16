@@ -8,6 +8,11 @@ import {
   stepNpcOfficesMonth,
 } from './phase4Offices';
 import {
+  createPhase5RomanceSystem,
+  seedInitialRedThreads,
+  stepPhase5RomanceMonth,
+} from './phase5Romance';
+import {
   Character,
   ChronicleCategory,
   ChronicleEntry,
@@ -126,6 +131,8 @@ export function createInitialGameState(playerName = '雲知微'): GameState {
   const worldV2 = createPhase2World(20261216, { coreCount: 30, generalCount: 70 });
   const officeSystem = createPhase4OfficeSystem();
   seedInitialNpcOffices(officeSystem, worldV2);
+  const romanceSystem = createPhase5RomanceSystem();
+  seedInitialRedThreads(romanceSystem, worldV2);
 
   const state: GameState = {
     year: 1,
@@ -159,6 +166,7 @@ export function createInitialGameState(playerName = '雲知微'): GameState {
     worldV2,
     watchlist: createEmptyWatchlist(),
     officeSystem,
+    romanceSystem,
     onboardingDone: false,
     pendingPromotion: null,
     aiSettings: {
@@ -333,6 +341,13 @@ export function advanceMonth(prev: GameState): GameState {
     seedInitialNpcOffices(next.officeSystem, next.worldV2);
   }
   stepNpcOfficesMonth(next.officeSystem, next.worldV2);
+
+  // 月度紅線、姻緣與家庭自主演化（Phase 5）
+  if (!next.romanceSystem) {
+    next.romanceSystem = createPhase5RomanceSystem();
+    seedInitialRedThreads(next.romanceSystem, next.worldV2);
+  }
+  stepPhase5RomanceMonth(next.romanceSystem, next.worldV2);
   if (!next.pendingPromotion) {
     const proposal = evaluateMonthlyPromotion(next.officeSystem, 'life_player');
     if (proposal) {

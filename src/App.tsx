@@ -1416,6 +1416,7 @@ export default function App() {
               viewer={activeViewer}
               onChangeWatchlist={handleChangeWatchlist}
               mode="roster"
+              romanceSystem={game.romanceSystem}
             />
           )}
 

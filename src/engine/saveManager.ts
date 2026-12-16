@@ -3,6 +3,7 @@ import { Character, GameState } from '../types/game';
 import { createPhase2World } from './phase2Engine';
 import { createEmptyWatchlist } from './phase3Gossip';
 import { createPhase4OfficeSystem, ensureDepartmentPositions } from './phase4Offices';
+import { createPhase5RomanceSystem, seedInitialRedThreads } from './phase5Romance';
 
 export const STORAGE_KEY = 'jiuchongtian_simingbu_save_v2';
 export const CORRUPTED_BACKUP_KEY = 'jiuchongtian_simingbu_corrupted_backup';
@@ -137,6 +138,14 @@ export function sanitizeGameState(state: GameState): GameState {
       return w;
     })();
 
+  const romanceSystem =
+    state.romanceSystem ??
+    (() => {
+      const r = createPhase5RomanceSystem();
+      seedInitialRedThreads(r, worldV2);
+      return r;
+    })();
+
   return {
     ...state,
     gifts: state.gifts && typeof state.gifts === 'object' ? state.gifts : {},
@@ -153,6 +162,7 @@ export function sanitizeGameState(state: GameState): GameState {
     worldV2,
     watchlist: state.watchlist ?? createEmptyWatchlist(),
     officeSystem: ensureDepartmentPositions(state.officeSystem ?? createPhase4OfficeSystem()),
+    romanceSystem,
     // 舊檔缺少 onboardingDone 時預設為 true，絕不強制重開引導
     onboardingDone: typeof state.onboardingDone === 'boolean' ? state.onboardingDone : true,
     pendingPromotion: state.pendingPromotion ?? null,
@@ -227,6 +237,7 @@ export function parseAndMigrateSave(rawInput: string | unknown): ParseSaveResult
       rawState.worldV2 === undefined ||
       rawState.watchlist === undefined ||
       rawState.officeSystem === undefined ||
+      rawState.romanceSystem === undefined ||
       rawState.onboardingDone === undefined ||
       rawState.pendingPromotion === undefined;
     const isMigrated = sourceVersion < CURRENT_SCHEMA_VERSION || missingUnifiedFields;
