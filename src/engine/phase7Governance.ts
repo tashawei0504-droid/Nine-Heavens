@@ -10,7 +10,7 @@ import {
   Phase7GovernanceSystem,
   PunishmentLevel,
 } from '../types/phase7';
-import { ensureCareerRecord, RANK_ORDER, resignOffice } from './phase4Offices';
+import { demoteOfficeOneRank, ensureCareerRecord, resignOffice } from './phase4Offices';
 import { startTribulation } from './phase6Tribulation';
 
 export const LIVING_STANDARD_COST: Record<LivingStandard, number> = {
@@ -33,11 +33,11 @@ export const MONTHLY_SALARY_BY_RANK: Record<OfficeRank, number> = {
   一品: 280,
 };
 
-export function createPhase7GovernanceSystem(): Phase7GovernanceSystem {
+export function createPhase7GovernanceSystem(initialSpiritStones = 120): Phase7GovernanceSystem {
   return {
     cases: {},
     wallet: {
-      仙晶: 120,
+      仙晶: Math.max(0, Math.floor(initialSpiritStones)),
       靈石: 50,
       銀兩: 100,
       冥幣: 20,
@@ -147,10 +147,7 @@ export function adjudicateLawCase(
     career.performance = Math.max(0, career.performance - 15);
     career.reputation = Math.max(0, career.reputation - 10);
   } else if (options.punishmentLevel === 2) {
-    const idx = RANK_ORDER.indexOf(career.rank);
-    if (idx > 0) {
-      career.rank = RANK_ORDER[idx - 1];
-    }
+    demoteOfficeOneRank(officeSys, accused.lifeId);
     career.reputation = Math.max(0, career.reputation - 20);
   } else if (options.punishmentLevel === 3) {
     resignOffice(officeSys, accused.lifeId);

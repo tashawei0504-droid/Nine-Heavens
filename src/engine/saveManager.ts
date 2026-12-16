@@ -170,7 +170,8 @@ export function sanitizeGameState(state: GameState): GameState {
       return t;
     })();
 
-  const governanceSystem = state.governanceSystem ?? createPhase7GovernanceSystem();
+  const initialStones = typeof state.spiritStones === 'number' ? state.spiritStones : 120;
+  const governanceSystem = state.governanceSystem ?? createPhase7GovernanceSystem(initialStones);
 
   return {
     ...state,

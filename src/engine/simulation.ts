@@ -370,9 +370,11 @@ export function advanceMonth(prev: GameState): GameState {
   }
   stepPhase6TribulationMonth(next.tribulationSystem, next.worldV2);
 
-  // 月度天規經濟與節慶結算（Phase 7）
+  // 月度天規經濟與節慶結算（Phase 7：與主畫面 spiritStones 共用同一仙晶來源）
   if (!next.governanceSystem) {
-    next.governanceSystem = createPhase7GovernanceSystem();
+    next.governanceSystem = createPhase7GovernanceSystem(next.spiritStones);
+  } else {
+    next.governanceSystem.wallet.仙晶 = next.spiritStones;
   }
   const govRes = stepPhase7GovernanceMonth(
     next.governanceSystem,
@@ -381,7 +383,7 @@ export function advanceMonth(prev: GameState): GameState {
     next.year,
     next.month
   );
-  next.spiritStones = Math.max(0, next.spiritStones + govRes.economy.net);
+  next.spiritStones = next.governanceSystem.wallet.仙晶;
   if (govRes.festival) {
     addChronicle(next, '奇遇', govRes.festival.type, govRes.festival.summary);
   }

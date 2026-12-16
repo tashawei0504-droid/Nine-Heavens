@@ -1097,4 +1097,39 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     }
     expect(container.textContent).toContain('【仙官異動】');
   });
+
+  it('[UX-6] 舊檔缺 governanceSystem（spiritStones=350）遷移備份原文，錢包與仙晶結算後同步為 335 並重掛保留', async () => {
+    const legacyV1 = createInitialGameState('富貴散仙');
+    legacyV1.onboardingDone = true;
+    legacyV1.spiritStones = 350;
+    const rec = { ...legacyV1 } as Record<string, unknown>;
+    delete rec.governanceSystem;
+
+    const rawLegacy = JSON.stringify({
+      schemaVersion: 1,
+      savedAt: '2026-12-16T10:23:00.000Z',
+      ownerUserId: null,
+      state: rec,
+    });
+    localStorage.setItem(STORAGE_KEY, rawLegacy);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    // 原文備份且錢包沿用 350
+    expect(localStorage.getItem(PRE_MIGRATION_BACKUP_KEY)).toBe(rawLegacy);
+    const afterLoad = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    expect(afterLoad.state.spiritStones).toBe(350);
+    expect(afterLoad.state.governanceSystem.wallet.仙晶).toBe(350);
+
+    // 結算下月（1 月 -> 2 月上元燈會，未任職常規扣 15）-> 兩者皆必須為 335
+    const nextMonthBtn = findButtonByText(container, '結算下月');
+    await act(async () => {
+      nextMonthBtn!.click();
+    });
+    const afterSettle = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    expect(afterSettle.state.spiritStones).toBe(335);
+    expect(afterSettle.state.governanceSystem.wallet.仙晶).toBe(335);
+  });
 });

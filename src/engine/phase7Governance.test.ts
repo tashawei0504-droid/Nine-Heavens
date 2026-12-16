@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createPhase2World } from './phase2Engine';
-import { applyEntryOffice, createPhase4OfficeSystem } from './phase4Offices';
+import { applyEntryOffice, assignOffice, completeRoutineDuty, createPhase4OfficeSystem, ensureCareerRecord } from './phase4Offices';
 import { createPhase6TribulationSystem } from './phase6Tribulation';
 import {
   adjudicateLawCase,
@@ -73,5 +73,57 @@ describe('Phase 7 天規、五級刑罰、四幣別經濟與節慶聯動', () =>
     const peach = checkAndTriggerFestival(govSys, world, 10, 3);
     expect(peach?.type).toBe('蟠桃盛宴');
     expect(world.intels.some((i) => i.summary.includes('蟠桃盛宴'))).toBe(true);
+  });
+
+  it('二級降職同步更新 positionId、釋出原高階職缺並保留九專精', () => {
+    const world = createPhase2World(20261216, { coreCount: 10, generalCount: 10 });
+    const officeSys = createPhase4OfficeSystem();
+    const tribSys = createPhase6TribulationSystem();
+    const govSys = createPhase7GovernanceSystem();
+    const [npcA, npcB] = Object.keys(world.registry.lives);
+
+    // 案例 1：九品降職 -> 履歷無品、positionId 同步為 siming_clerk、原 siming_junior 移出、專精保留
+    expect(applyEntryOffice(officeSys, npcA, 'siming').ok).toBe(true);
+    for (let i = 0; i < 3; i += 1) completeRoutineDuty(officeSys, npcA);
+    expect(assignOffice(officeSys, npcA, 'siming_junior').ok).toBe(true);
+    expect(officeSys.careers[npcA].expertise['命理']).toBe(15);
+
+    const f1 = fileLawCase(govSys, world, {
+      accusedLifeId: npcA,
+      offense: '擅改天命',
+      actualGuilty: true,
+      evidenceScore: 90,
+    });
+    expect(f1.ok).toBe(true);
+    if (!f1.ok) return;
+    expect(adjudicateLawCase(govSys, world, officeSys, tribSys, f1.lawCase.caseId, { punishmentLevel: 2 }).ok).toBe(true);
+    expect(officeSys.careers[npcA].rank).toBe('無品');
+    expect(officeSys.careers[npcA].positionId).toBe('siming_clerk');
+    expect(officeSys.positions['siming_junior'].incumbents).not.toContain(npcA);
+    expect(officeSys.positions['siming_clerk'].incumbents).toContain(npcA);
+    expect(officeSys.careers[npcA].expertise['命理']).toBe(15);
+
+    // 案例 2：一品唯一主官降職 -> 降為二品且一品唯一職缺立即釋出
+    const careerB = ensureCareerRecord(officeSys, npcB);
+    careerB.rank = '二品';
+    careerB.merit = 600;
+    careerB.performance = 600;
+    careerB.reputation = 250;
+    expect(assignOffice(officeSys, npcB, 'tianxing_chief').ok).toBe(true);
+    expect(officeSys.positions['tianxing_chief'].incumbents).toEqual([npcB]);
+
+    const f2 = fileLawCase(govSys, world, {
+      accusedLifeId: npcB,
+      offense: '濫權',
+      actualGuilty: true,
+      evidenceScore: 85,
+    });
+    expect(f2.ok).toBe(true);
+    if (!f2.ok) return;
+    expect(adjudicateLawCase(govSys, world, officeSys, tribSys, f2.lawCase.caseId, { punishmentLevel: 2 }).ok).toBe(true);
+    expect(officeSys.careers[npcB].rank).toBe('二品');
+    expect(officeSys.careers[npcB].positionId).toBe('tianxing_rank2');
+    expect(officeSys.positions['tianxing_chief'].incumbents).toHaveLength(0);
+    expect(officeSys.positions['tianxing_rank2'].incumbents).toContain(npcB);
   });
 });

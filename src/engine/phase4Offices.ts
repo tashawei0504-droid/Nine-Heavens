@@ -325,6 +325,45 @@ export function resignOffice(sys: Phase4OfficeSystem, lifeId: string): CareerRec
 }
 
 /**
+ * 降職一階（供天刑司二級刑罰呼叫）：
+ * 同步釋放原職缺 incumbents、轉入同部門下一品階職位並更新 career.positionId 與 rank，九專精完整保留；
+ * 若原已為無品基層仙吏則直接撤職。
+ */
+export function demoteOfficeOneRank(sys: Phase4OfficeSystem, lifeId: string): CareerRecord {
+  ensureDepartmentPositions(sys);
+  const career = ensureCareerRecord(sys, lifeId);
+  if (!career.departmentId || !career.positionId) {
+    return career;
+  }
+
+  const currentIdx = RANK_ORDER.indexOf(career.rank);
+  if (currentIdx <= 0) {
+    return resignOffice(sys, lifeId);
+  }
+
+  // 釋放原職缺（高階唯一職缺立即釋出）
+  const oldPos = sys.positions[career.positionId];
+  if (oldPos) {
+    oldPos.incumbents = oldPos.incumbents.filter((id) => id !== lifeId);
+  }
+
+  const targetRank = RANK_ORDER[currentIdx - 1];
+  const targetPosId = getPositionIdForRank(career.departmentId, targetRank);
+  const targetPos = sys.positions[targetPosId];
+  if (targetPos) {
+    if (!targetPos.incumbents.includes(lifeId)) {
+      targetPos.incumbents.push(lifeId);
+    }
+    career.positionId = targetPos.positionId;
+    career.rank = targetPos.rank;
+  } else {
+    career.positionId = null;
+    career.rank = targetRank;
+  }
+  return career;
+}
+
+/**
  * 一鍵完成當前部門例行公務（Q12：未任職無法執行；完成提升政績、功德、聲望與所屬部門專精）
  */
 export function completeRoutineDuty(
