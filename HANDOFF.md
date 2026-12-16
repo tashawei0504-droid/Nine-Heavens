@@ -1,5 +1,18 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / 製作人（Issue #3 P1 補回共用詳情彈窗「結為道侶」入口）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `fix/confess-button-in-modal`（基於 `main` `8bfa557`，回應 `[CODEX-QA]` `#issuecomment-7777848766`，未合併 `main`）。
+- **完成修正**：
+  - `src/App.tsx`：於共用角色詳情彈窗（`showNpcDetailModal`）補回「結為道侶」按鈕（`onClick={() => handleNpcInteract('confess')}`），不恢復主頁下方常駐卡片，人物名冊、三界探索與仙居訪客點擊人物卡開啟之共用詳情彈窗皆可使用。
+  - `src/App.integration.test.tsx`：新增 `[CODEX-QA P1]` 實際掛載 `<App />` 回歸測試，驗證自人物名冊點擊開啟共用詳情彈窗可點擊「結為道侶」並成功更新關係為「道侶」。
+- **測試與建置結果（僅計根目錄 `src/`，不含 `qa-*`）**：
+  - `npx vitest run --exclude "qa-*/**" src`：**通過（12 files / 78 tests passed）**
+  - `npm run build`：**通過（0 errors）**
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / 製作人（Issue #3 三次覆核續行末日跨月 P1 修正）
 - **日期**：2026-12-16
 - **執行者**：Antigravity

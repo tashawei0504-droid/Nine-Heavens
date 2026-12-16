@@ -2147,6 +2147,9 @@ export default function App() {
               >
                 贈送珍寶
               </button>
+              <button className="btn-primary" onClick={() => handleNpcInteract('confess')}>
+                結為道侶
+              </button>
             </div>
             {lastDialogue && <div className="dialogue-box" style={{ marginTop: 10 }}>{lastDialogue}</div>}
             <div style={{ marginTop: 12, fontSize: 12 }}>

@@ -1141,4 +1141,55 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     expect(afterSettle.state.spiritStones).toBe(335);
     expect(afterSettle.state.governanceSystem.wallet.仙晶).toBe(335);
   });
+
+  it('[CODEX-QA P1] 共用角色詳情彈窗保留「結為道侶」入口（人物名冊與探索皆可觸發）', async () => {
+    const state = createInitialGameState('道侶測試');
+    state.onboardingDone = true;
+    const targetNpc = state.npcs[0];
+    targetNpc.location = 'siming';
+    state.player.relations[targetNpc.id] = {
+      targetId: targetNpc.id,
+      affection: 100,
+      label: '情愫暗生',
+      memory: ['相知相惜'],
+    };
+    targetNpc.relations[state.player.id] = {
+      targetId: state.player.id,
+      affection: 100,
+      label: '情愫暗生',
+      memory: [],
+    };
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        schemaVersion: 1,
+        savedAt: '2026-12-16T16:20:00.000Z',
+        ownerUserId: null,
+        state,
+      })
+    );
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    // 自「人物名冊」開啟共用角色詳情彈窗，點擊「結為道侶」
+    const rosterBtn = findButtonByText(container, '人物名冊');
+    expect(rosterBtn).toBeDefined();
+    await act(async () => {
+      rosterBtn!.click();
+    });
+    const npcCard = container.querySelector('.npc-card') as HTMLElement | null;
+    expect(npcCard).not.toBeNull();
+    await act(async () => {
+      npcCard!.click();
+    });
+    const confessBtn = findButtonByText(container, '結為道侶');
+    expect(confessBtn).toBeDefined();
+    await act(async () => {
+      confessBtn!.click();
+    });
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    expect(saved.state.player.relations[targetNpc.id].label).toBe('道侶');
+  });
 });
