@@ -1559,224 +1559,111 @@ export default function App() {
                   </div>
                 </div>
               )}
-              {/* 三界探索地點切換（我的仙居獨立於仙居分頁） */}
+              {/* 三界探索地點切換與地點人物（僅於三界探索顯示；我的仙居不顯示重複洞府區與常駐角色卡） */}
               {activeTab === 'explore' && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
-                  {LOCATIONS.filter((l) => l.id !== 'residence').map((loc) => {
-                    const count = game.npcs.filter((n) => (n.location ?? 'siming') === loc.id).length;
-                    return (
-                      <button
-                        key={loc.id}
-                        className={currentLocation === loc.id ? 'btn-jade' : ''}
-                        onClick={() => {
-                          setCurrentLocation(loc.id);
-                          setExploreMsg('');
-                        }}
-                      >
-                        📍 {loc.name}（{count}）
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {(() => {
-                const effectiveLocId: LocationId =
-                  activeTab === 'residence'
-                    ? 'residence'
-                    : currentLocation === 'residence'
-                    ? 'siming'
-                    : currentLocation;
-                const loc = LOCATIONS.find((l) => l.id === effectiveLocId) ?? LOCATIONS[0];
-                const npcsHere = game.npcs.filter((n) => (n.location ?? 'siming') === loc.id);
-                return (
-                  <div
-                    style={{
-                      border: '1px solid var(--border)',
-                      borderRadius: 8,
-                      padding: 14,
-                      background: '#faf5eb',
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                      <div>
-                        <div style={{ fontSize: 16, fontWeight: 700 }}>
-                          {loc.name}{' '}
-                          <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--ink-muted)' }}>
-                            {loc.subtitle}
-                          </span>
-                        </div>
-                        <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 3 }}>
-                          {loc.desc}
-                        </div>
-                      </div>
-
-                      {loc.id === 'residence' ? (
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          <button className="btn-jade" onClick={handleCultivate}>
-                            洞府靜坐修煉 (-1)
-                          </button>
-                          <button
-                            onClick={() => {
-                              setDraftPlayerName(game.player.name);
-                              setNameInputError('');
-                              setShowCustomizeModal(true);
-                            }}
-                          >
-                            對鏡梳妝 / 更名
-                          </button>
-                        </div>
-                      ) : (
+                <>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+                    {LOCATIONS.filter((l) => l.id !== 'residence').map((loc) => {
+                      const count = game.npcs.filter((n) => (n.location ?? 'siming') === loc.id).length;
+                      return (
                         <button
-                          className="btn-primary"
+                          key={loc.id}
+                          className={currentLocation === loc.id ? 'btn-jade' : ''}
                           onClick={() => {
-                            const res = exploreLocation(game, loc.id);
-                            setGame(res.next);
-                            setExploreMsg(res.message);
+                            setCurrentLocation(loc.id);
+                            setExploreMsg('');
                           }}
                         >
-                          四處閒逛・偶遇新面孔 (-1)
+                          📍 {loc.name}（{count}）
                         </button>
-                      )}
-                    </div>
-
-                    {exploreMsg && <div className="dialogue-box">{exploreMsg}</div>}
-
-                    <div style={{ marginTop: 14, fontSize: 13, fontWeight: 700 }}>
-                      {loc.id === 'residence'
-                        ? '目前在你的仙居作客的仙君：'
-                        : `本月在【${loc.name}】出沒的人物（點擊下方展開互動）：`}
-                    </div>
-                    {npcsHere.length === 0 ? (
-                      <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 8 }}>
-                        {loc.id === 'residence'
-                          ? '仙居清幽寧靜，暫無訪客。你可以安心修煉，或前往其他地點結交三界仙魔！'
-                          : '此地暫時無人駐足，不妨點擊「四處閒逛」碰碰運氣，或等下月輪換！'}
-                      </div>
-                    ) : (
-                      <div className="npc-grid" style={{ marginTop: 8 }}>
-                        {npcsHere.map((npc) => (
-                          <div
-                            key={npc.id}
-                            className={`npc-card ${selectedNpc?.id === npc.id ? 'selected' : ''}`}
-                            onClick={() => {
-                              setSelectedNpcId(npc.id);
-                              setLastDialogue('');
-                            }}
-                          >
-                            <AvatarSvg genes={npc.avatar} gender={npc.gender} size={52} />
-                            <div style={{ minWidth: 0, flex: 1 }}>
-                              <div style={{ fontWeight: 700, fontSize: 13.5 }}>
-                                {npc.name}{' '}
-                                <span style={{ color: npc.gender === 'male' ? '#3a6289' : '#a63434' }}>
-                                  {npc.gender === 'male' ? '♂' : '♀'}
-                                </span>
-                              </div>
-                              <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-                                {npc.sect}・{npc.title}
-                              </div>
-                              <div style={{ marginTop: 3 }}>
-                                <span className="tag tag-red">{npc.immortalStatus}</span>
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {/* 選中 NPC 的詳細互動面板 */}
-              {selectedNpc && (
-                <div
-                  style={{
-                    marginTop: 14,
-                    padding: 14,
-                    border: '1px solid var(--border)',
-                    borderRadius: 8,
-                    background: '#faf4e8',
-                  }}
-                >
-                  <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-                    <AvatarSvg genes={selectedNpc.avatar} gender={selectedNpc.gender} size={84} />
-                    <div style={{ flex: 1, minWidth: 220 }}>
-                      <div style={{ fontSize: 17, fontWeight: 700 }}>
-                        {selectedNpc.name}{' '}
-                        <span style={{ fontSize: 13, color: selectedNpc.gender === 'male' ? '#3a6289' : '#a63434' }}>
-                          {selectedNpc.gender === 'male' ? '♂ 男仙' : '♀ 女仙'}
-                        </span>
-                        <span className="tag tag-jade" style={{ marginLeft: 8 }}>
-                          {selectedNpc.immortalStatus}・歷劫 {selectedNpc.tribulationCount} 次
-                        </span>
-                      </div>
-                      <div style={{ fontSize: 12, marginTop: 5 }}>
-                        <strong>{selectedNpc.sect}・{selectedNpc.title}</strong> ｜ 性格：{selectedNpc.traits.join('、')} ｜ 境界：{selectedNpc.realm.name} {selectedNpc.realm.level} 層 ｜ 魅力：{selectedNpc.charm}
-                      </div>
-                      <div style={{ fontSize: 12, marginTop: 6, color: 'var(--ink)' }}>
-                        <strong>出身來歷：</strong>{selectedNpc.origin}
-                      </div>
-                      <div style={{ fontSize: 12, marginTop: 3, color: 'var(--ink-muted)' }}>
-                        <strong>仙姿評語：</strong>{selectedNpc.appearanceDesc}
-                      </div>
-                    </div>
+                      );
+                    })}
                   </div>
 
-                  {/* 互動按鈕（M04：僅社交互動消耗社交精力） */}
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-                    <button onClick={() => handleNpcInteract('chat')}>閒聊敘舊（1 精力）</button>
-                    <button onClick={() => handleNpcInteract('dual_cultivate')}>月下論道（1 精力）</button>
-                    <button
-                      onClick={() => {
-                        const firstOwned = GIFT_ITEMS.find((g) => ((game.gifts ?? {})[g.id] ?? 0) > 0);
-                        setSelectedGiftId(firstOwned?.id ?? '');
-                        setShowGiftPickerModal(true);
-                      }}
-                    >
-                      贈送珍寶
-                    </button>
-                    <button className="btn-primary" onClick={() => handleNpcInteract('confess')}>
-                      結為道侶
-                    </button>
-                  </div>
-
-                  {lastDialogue && <div className="dialogue-box">{lastDialogue}</div>}
-
-                  {/* 個人生平履歷（M14：預設收折，點擊標題展開／收合） */}
-                  <div style={{ marginTop: 12, fontSize: 12 }}>
-                    <button
-                      type="button"
-                      onClick={() => setShowNpcHistory((v) => !v)}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        padding: 0,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        color: 'var(--ink)',
-                      }}
-                    >
-                      {showNpcHistory ? '▾' : '▸'} 【個人生平履歷】（點擊{showNpcHistory ? '收合' : '展開'}）
-                    </button>
-                    {showNpcHistory && (
+                  {(() => {
+                    const effectiveLocId: LocationId =
+                      currentLocation === 'residence' ? 'siming' : currentLocation;
+                    const loc = LOCATIONS.find((l) => l.id === effectiveLocId) ?? LOCATIONS[0];
+                    const npcsHere = game.npcs.filter((n) => (n.location ?? 'siming') === loc.id);
+                    return (
                       <div
                         style={{
-                          marginTop: 5,
-                          maxHeight: 110,
-                          overflowY: 'auto',
-                          background: '#f3eadb',
-                          padding: '6px 10px',
-                          borderRadius: 6,
-                          lineHeight: 1.65,
+                          border: '1px solid var(--border)',
+                          borderRadius: 8,
+                          padding: 14,
+                          background: '#faf5eb',
                         }}
                       >
-                        {selectedNpc.lifeHistory.map((item, idx) => (
-                          <div key={idx}>• {item}</div>
-                        ))}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                          <div>
+                            <div style={{ fontSize: 16, fontWeight: 700 }}>
+                              {loc.name}{' '}
+                              <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--ink-muted)' }}>
+                                {loc.subtitle}
+                              </span>
+                            </div>
+                            <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 3 }}>
+                              {loc.desc}
+                            </div>
+                          </div>
+
+                          <button
+                            className="btn-primary"
+                            onClick={() => {
+                              const res = exploreLocation(game, loc.id);
+                              setGame(res.next);
+                              setExploreMsg(res.message);
+                            }}
+                          >
+                            四處閒逛・偶遇新面孔（3 日）
+                          </button>
+                        </div>
+
+                        {exploreMsg && <div className="dialogue-box">{exploreMsg}</div>}
+
+                        <div style={{ marginTop: 14, fontSize: 13, fontWeight: 700 }}>
+                          本月在【{loc.name}】出沒的人物（點擊開啟詳情）：
+                        </div>
+                        {npcsHere.length === 0 ? (
+                          <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 8 }}>
+                            此地暫時無人駐足，不妨點擊「四處閒逛」碰碰運氣，或等下月輪換！
+                          </div>
+                        ) : (
+                          <div className="npc-grid" style={{ marginTop: 8 }}>
+                            {npcsHere.map((npc) => (
+                              <div
+                                key={npc.id}
+                                className={`npc-card ${selectedNpc?.id === npc.id ? 'selected' : ''}`}
+                                onClick={() => {
+                                  setSelectedNpcId(npc.id);
+                                  setShowNpcHistory(false);
+                                  setLastDialogue('');
+                                  setShowNpcDetailModal(true);
+                                }}
+                              >
+                                <AvatarSvg genes={npc.avatar} gender={npc.gender} size={52} />
+                                <div style={{ minWidth: 0, flex: 1 }}>
+                                  <div style={{ fontWeight: 700, fontSize: 13.5 }}>
+                                    {npc.name}{' '}
+                                    <span style={{ color: npc.gender === 'male' ? '#3a6289' : '#a63434' }}>
+                                      {npc.gender === 'male' ? '♂' : '♀'}
+                                    </span>
+                                  </div>
+                                  <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                                    {npc.sect}・{npc.title}
+                                  </div>
+                                  <div style={{ marginTop: 3 }}>
+                                    <span className="tag tag-red">{npc.immortalStatus}</span>
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
-                </div>
+                    );
+                  })()}
+                </>
               )}
             </div>
           )}
