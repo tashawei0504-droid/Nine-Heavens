@@ -1,5 +1,21 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / Codex-QA（Issue #2 R6 3 項跨帳號隔離 P0 修正）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `fix/phase0-save-security-r2`（回應 `#issuecomment-7758464541`，未合併 `main`，未啟動 Phase 1）。
+- **完成任務**：
+  1. **解耦 `[game]` 編輯與阻擋旗標變化（`src/App.tsx`）**：將本機存檔與編輯追蹤 `useEffect` 嚴格縮減為僅依賴 `[game]`，單純切換 `crossAccountBlocked`／`localSaveBlocked` 或登出絕不再觸發編輯邏輯或把被隔離的畫面落盤（解決 R6 案例 1 與案例 2）。
+  2. **讀取前同步按既有歸屬隔離＋`isolatedDirtyRef`（`src/App.tsx`）**：切換帳號進入 `[user?.id]` effect 後，於呼叫 `loadCloudSave` 前即依既有 `worldOwnerUserIdRef`／`pendingOwnerUserIdRef` 同步啟動 `crossAccountBlockedRef`，並於 `not_found` 分支追加 `crossAccountBlockedRef.current || isolatedDirtyRef.current` 守門，徹底防止慢讀期間改名蓋掉原帳號本機快照或觸發上傳（解決 R6 案例 3）。
+  3. 補齊 `src/App.integration.test.tsx` 對應 3 條完整 `jsdom` 回歸測試（`[R6-P0-1]`、`[R6-P0-2]`、`[R6-P0-3]`）。
+- **變更檔案**：`src/App.tsx`、`src/App.integration.test.tsx`、`TASKS.md`、`HANDOFF.md`。
+- **測試指令及實際結果**：
+  - `npx vitest run src`：**通過**（專案 `src/` 4 檔 **33/33 tests passed**，含 `src/App.integration.test.tsx` 16/16 tests）。
+  - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
+- **下一步**：待 ChatGPT / Codex-QA 最終覆核通過與製作人核准後合併 `fix/phase0-save-security-r2` 至 `main`。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / Codex-QA（Issue #2 R5 最後 2 項跨帳號 P0 修正）
 - **日期**：2026-12-16
 - **執行者**：Antigravity

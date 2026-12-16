@@ -679,4 +679,139 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     });
     expect(upsertCloudSaveMock).not.toHaveBeenCalled();
   });
+
+  it('[R6-P0-1] B 登入空雲端不做任何編輯 → 登出 → B 再次登入，絕不將 A 的存檔上傳給 B', async () => {
+    vi.useFakeTimers();
+    const stateA = createInitialGameState('QA_A');
+    loadCloudSaveMock.mockResolvedValueOnce({
+      status: 'found',
+      envelope: createSaveEnvelope(stateA, 'user-A'),
+    });
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await act(async () => {
+      emitAuth({ id: 'user-A', email: 'a@test.com' });
+    });
+    await act(async () => {
+      emitAuth(null);
+    });
+
+    // B 第一次登入（查無列）-> 不做編輯 -> 登出 -> B 第二次登入（查無列）
+    loadCloudSaveMock.mockResolvedValueOnce({ status: 'not_found' });
+    await act(async () => {
+      emitAuth({ id: 'user-B', email: 'b@test.com' });
+    });
+    await act(async () => {
+      emitAuth(null);
+    });
+    loadCloudSaveMock.mockResolvedValueOnce({ status: 'not_found' });
+    await act(async () => {
+      emitAuth({ id: 'user-B', email: 'b@test.com' });
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(1100);
+    });
+
+    expect(upsertCloudSaveMock).not.toHaveBeenCalled();
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    expect(saved.ownerUserId).toBe('user-A');
+    expect(saved.state.player.name).toBe('QA_A');
+  });
+
+  it('[R6-P0-2] B 被阻擋後改名 QA_B 再登出，不可把隔離畫面落盤蓋掉 A 的快照', async () => {
+    const stateA = createInitialGameState('QA_A');
+    loadCloudSaveMock.mockResolvedValueOnce({
+      status: 'found',
+      envelope: createSaveEnvelope(stateA, 'user-A'),
+    });
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await act(async () => {
+      emitAuth({ id: 'user-A', email: 'a@test.com' });
+    });
+    await act(async () => {
+      emitAuth(null);
+    });
+
+    loadCloudSaveMock.mockResolvedValueOnce({ status: 'not_found' });
+    await act(async () => {
+      emitAuth({ id: 'user-B', email: 'b@test.com' });
+    });
+
+    const customizeBtn = findButtonByText(container, '更名 / 捏臉');
+    await act(async () => {
+      customizeBtn!.click();
+    });
+    const nameInput = container.querySelector('input[maxlength="10"]') as HTMLInputElement;
+    const setNativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setNativeValue.call(nameInput, 'QA_B');
+      nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    // B 登出 -> 本機快照必須仍為 [user-A, QA_A]
+    await act(async () => {
+      emitAuth(null);
+    });
+
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    expect(saved.ownerUserId).toBe('user-A');
+    expect(saved.state.player.name).toBe('QA_A');
+    expect(upsertCloudSaveMock).not.toHaveBeenCalled();
+  });
+
+  it('[R6-P0-3] B 讀取延遲期間改名 QA_B，讀取前即已隔離，不可改寫 A 的本機快照', async () => {
+    const stateA = createInitialGameState('QA_A');
+    loadCloudSaveMock.mockResolvedValueOnce({
+      status: 'found',
+      envelope: createSaveEnvelope(stateA, 'user-A'),
+    });
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await act(async () => {
+      emitAuth({ id: 'user-A', email: 'a@test.com' });
+    });
+    await act(async () => {
+      emitAuth(null);
+    });
+
+    // B 登入但 loadCloudSave 延遲中
+    const deferredLoadB: { resolve?: (v: { status: 'not_found' }) => void } = {};
+    loadCloudSaveMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          deferredLoadB.resolve = resolve;
+        })
+    );
+    await act(async () => {
+      emitAuth({ id: 'user-B', email: 'b@test.com' });
+    });
+
+    const customizeBtn = findButtonByText(container, '更名 / 捏臉');
+    await act(async () => {
+      customizeBtn!.click();
+    });
+    const nameInput = container.querySelector('input[maxlength="10"]') as HTMLInputElement;
+    const setNativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setNativeValue.call(nameInput, 'QA_B');
+      nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    // 放行 B 的無列回應
+    await act(async () => {
+      deferredLoadB.resolve!({ status: 'not_found' });
+    });
+
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    expect(saved.ownerUserId).toBe('user-A');
+    expect(saved.state.player.name).toBe('QA_A');
+    expect(upsertCloudSaveMock).not.toHaveBeenCalled();
+  });
 });

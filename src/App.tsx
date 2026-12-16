@@ -72,6 +72,7 @@ export default function App() {
   const importOpSeqRef = useRef(0);
   const crossAccountBlockedRef = useRef(false);
   crossAccountBlockedRef.current = crossAccountBlocked;
+  const isolatedDirtyRef = useRef(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('');
@@ -195,17 +196,36 @@ export default function App() {
     conflictOpSeqRef.current += 1;
     importOpSeqRef.current += 1;
     setConflictResolving(false);
-    setCrossAccountBlocked(false);
     setCloudReadyUserId(null);
     setCloudConflict(null);
     setSyncErrorMsg('');
 
     if (!user) {
+      // 若先前處於跨帳號隔離且已有編輯，登出時維持隔離不落盤
+      if (!isolatedDirtyRef.current) {
+        crossAccountBlockedRef.current = false;
+        setCrossAccountBlocked(false);
+      }
       setSyncStatus('idle');
       return;
     }
 
     const targetUserId = user.id;
+    // 讀取前先按既有歸屬同步隔離，防止慢讀期間改寫原帳號本機快照（R6 案例 3）
+    const preOwnedByOther =
+      worldOwnerUserIdRef.current !== null &&
+      worldOwnerUserIdRef.current !== targetUserId;
+    const prePendingByOther =
+      pendingOwnerUserIdRef.current !== null &&
+      pendingOwnerUserIdRef.current !== targetUserId;
+    if (preOwnedByOther || prePendingByOther) {
+      crossAccountBlockedRef.current = true;
+      setCrossAccountBlocked(true);
+    } else if (!isolatedDirtyRef.current) {
+      crossAccountBlockedRef.current = false;
+      setCrossAccountBlocked(false);
+    }
+
     let active = true;
     setSyncStatus('syncing');
 
@@ -234,7 +254,14 @@ export default function App() {
           pendingOwnerUserIdRef.current !== targetUserId;
         const isExistingUnowned =
           hasLocalExistingSave.current && worldOwnerUserIdRef.current === null;
-        if (isOwnedByOther || isPendingByOther || isExistingUnowned) {
+        if (
+          isOwnedByOther ||
+          isPendingByOther ||
+          isExistingUnowned ||
+          crossAccountBlockedRef.current ||
+          isolatedDirtyRef.current
+        ) {
+          crossAccountBlockedRef.current = true;
           setCrossAccountBlocked(true);
           setSyncStatus('error');
           setSyncErrorMsg('偵測到本機存檔屬於其他帳號或歸屬不明，已暫停本機與雲端自動寫入以防止跨帳號覆寫。');
@@ -292,17 +319,28 @@ export default function App() {
     };
   }, [user?.id]);
 
-  // 僅在 game 本身變動（且非載入雲端）時標記玩家有本機改動，若登入中且世界未歸屬則記錄來源帳號，並寫入本機存檔
+  // 嚴格僅依賴 [game]：單純切換阻擋／同步旗標絕不觸發編輯邏輯或落盤（R6 案例 1 & 2）
   useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
-    } else if (!skipNextCloudPush.current) {
+      if (!localSaveBlockedRef.current && !crossAccountBlockedRef.current) {
+        persistLocalSave(game, worldOwnerUserIdRef.current);
+      }
+      return;
+    }
+
+    if (!skipNextCloudPush.current) {
       hasLocalUserChanges.current = true;
-      if (crossAccountBlockedRef.current && user?.id) {
-        // 跨帳號隔離期間的編輯不得沿用原帳號歸屬
+      if (crossAccountBlockedRef.current) {
+        // 跨帳號隔離期間的編輯不得沿用原帳號歸屬，且禁止落盤蓋掉原帳號本機快照
+        isolatedDirtyRef.current = true;
         worldOwnerUserIdRef.current = null;
-        pendingOwnerUserIdRef.current = user.id;
-      } else if (
+        if (user?.id) {
+          pendingOwnerUserIdRef.current = user.id;
+        }
+        return;
+      }
+      if (
         user?.id &&
         worldOwnerUserIdRef.current === null &&
         pendingOwnerUserIdRef.current === null
@@ -311,10 +349,10 @@ export default function App() {
       }
     }
 
-    if (!localSaveBlocked && !crossAccountBlocked) {
+    if (!localSaveBlockedRef.current && !crossAccountBlockedRef.current) {
       persistLocalSave(game, worldOwnerUserIdRef.current);
     }
-  }, [game, localSaveBlocked, crossAccountBlocked]);
+  }, [game]);
 
   // 雲端帳號綁定就緒後序列化防抖同步
   useEffect(() => {
@@ -365,6 +403,10 @@ export default function App() {
       setConflictResolving(true);
       skipNextCloudPush.current = true;
       worldOwnerUserIdRef.current = targetUserId;
+      pendingOwnerUserIdRef.current = null;
+      isolatedDirtyRef.current = false;
+      crossAccountBlockedRef.current = false;
+      setCrossAccountBlocked(false);
       persistLocalSave(cloudConflict.cloudState, targetUserId);
       setLocalSaveBlocked(false);
       setCorruptedWarning(null);
