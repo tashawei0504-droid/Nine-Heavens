@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { AvatarSvg } from './components/AvatarSvg';
+import { Phase3GossipPanel } from './components/Phase3GossipPanel';
+import { Phase4OfficePanel } from './components/Phase4OfficePanel';
 import { COSMETIC_ITEMS, GIFT_ITEMS, HERBS, LOCATIONS, PILL_RECIPES } from './data/worldData';
 import { generateAvatar, randInt } from './engine/generator';
 import { generateNpcDialogue } from './engine/narrativeProvider';
@@ -43,7 +45,7 @@ export default function App() {
     return createInitialGameState();
   });
 
-  const [activeTab, setActiveTab] = useState<'travel' | 'garden' | 'market' | 'wardrobe' | 'missions'>('travel');
+  const [activeTab, setActiveTab] = useState<'travel' | 'gossip' | 'offices' | 'garden' | 'market' | 'wardrobe' | 'missions'>('travel');
   const [currentLocation, setCurrentLocation] = useState<LocationId>('residence');
   const [showRoster, setShowRoster] = useState<boolean>(false);
   const [showCustomizeModal, setShowCustomizeModal] = useState<boolean>(false);
@@ -1160,6 +1162,18 @@ export default function App() {
               三界遊歷與仙居
             </button>
             <button
+              className={`tab-btn ${activeTab === 'gossip' ? 'active' : ''}`}
+              onClick={() => setActiveTab('gossip')}
+            >
+              三界吃瓜（100人）
+            </button>
+            <button
+              className={`tab-btn ${activeTab === 'offices' ? 'active' : ''}`}
+              onClick={() => setActiveTab('offices')}
+            >
+              九部門公務
+            </button>
+            <button
               className={`tab-btn ${activeTab === 'garden' ? 'active' : ''}`}
               onClick={() => setActiveTab('garden')}
             >
@@ -1417,6 +1431,10 @@ export default function App() {
               )}
             </div>
           )}
+
+          {activeTab === 'gossip' && <Phase3GossipPanel />}
+
+          {activeTab === 'offices' && <Phase4OfficePanel playerName={game.player.name} />}
 
           {activeTab === 'garden' && (
             <div>
