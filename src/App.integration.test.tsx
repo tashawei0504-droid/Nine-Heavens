@@ -1288,4 +1288,85 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     expect(container.textContent).toContain('社交精力：8 / 10');
     expect(container.textContent).toContain('仙居雅集小聚');
   });
+
+  it('[Phase 8 UI - P1] 人物名冊結侶 → 我的仙居邀同住 → 存檔保存穩定 lifeId 且重載確認為同一人', async () => {
+    const state = createInitialGameState('同住測試仙官');
+    state.onboardingDone = true;
+    const targetNpc = state.npcs[0];
+    // 雙向好感 100、尚未結侶
+    state.player.relations[targetNpc.id] = {
+      targetId: targetNpc.id,
+      affection: 100,
+      label: '情愫暗生',
+      memory: [],
+    };
+    targetNpc.relations[state.player.id] = {
+      targetId: state.player.id,
+      affection: 100,
+      label: '情愫暗生',
+      memory: [],
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(createSaveEnvelope(state, null)));
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    // 人物名冊點角色 → 結為道侶 → 關閉詳情
+    const rosterBtn = findButtonByText(container, '人物名冊');
+    await act(async () => {
+      rosterBtn!.click();
+    });
+    const npcCard = container.querySelector('.npc-card') as HTMLElement | null;
+    expect(npcCard).not.toBeNull();
+    await act(async () => {
+      npcCard!.click();
+    });
+    const confessBtn = findButtonByText(container, '結為道侶');
+    expect(confessBtn).toBeDefined();
+    await act(async () => {
+      confessBtn!.click();
+    });
+    const closeModalBtn = findButtonByText(container, '關閉');
+    await act(async () => {
+      closeModalBtn!.click();
+    });
+
+    // 切換至「我的仙居」→ 邀該角色同住
+    const residenceTab = findButtonByText(container, '我的仙居');
+    await act(async () => {
+      residenceTab!.click();
+    });
+    const inviteBtn = findButtonByText(container, `邀 ${targetNpc.name} 同住`);
+    expect(inviteBtn).toBeDefined();
+    await act(async () => {
+      inviteBtn!.click();
+    });
+
+    // 畫面顯示同住道侶且存檔 cohabitantLifeIds 非空並對應同一人的穩定 lifeId
+    expect(container.textContent).toContain(`同住道侶：${targetNpc.name}`);
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    const cohabIds: string[] = saved.state.socialSystem.cohabitantLifeIds;
+    expect(cohabIds.length).toBe(1);
+    const expectedLifeId = targetNpc.id.startsWith('life_')
+      ? targetNpc.id
+      : `life_npc_${targetNpc.id}`;
+    expect(cohabIds[0]).toBe(expectedLifeId);
+    expect(saved.state.worldV2.registry.lives[expectedLifeId]?.name).toBe(targetNpc.name);
+
+    // 卸載重掛，確認重載後仍顯示同一同住道侶且按鈕標示已同住
+    await act(async () => {
+      root.unmount();
+    });
+    root = createRoot(container);
+    await act(async () => {
+      root.render(<App />);
+    });
+    const residenceTabAfterReload = findButtonByText(container, '我的仙居');
+    await act(async () => {
+      residenceTabAfterReload!.click();
+    });
+    expect(container.textContent).toContain(`同住道侶：${targetNpc.name}`);
+    expect(container.textContent).toContain(`${targetNpc.name}（已同住）`);
+  });
 });

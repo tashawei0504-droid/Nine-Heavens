@@ -1,4 +1,4 @@
-import { LocationId } from '../types/game';
+import { Character, LocationId } from '../types/game';
 import { Phase2World } from '../types/phase2';
 import { Phase4OfficeSystem } from '../types/phase4';
 import {
@@ -9,7 +9,7 @@ import {
   Phase8SocialSystem,
   ResidenceLetter,
 } from '../types/phase8';
-import { getDirectedEmotion, updateDirectedEmotion } from './phase1Model';
+import { createSoulAndLife, getDirectedEmotion, updateDirectedEmotion } from './phase1Model';
 import { getCareerPermissions } from './phase4Offices';
 
 export function createPhase8SocialSystem(): Phase8SocialSystem {
@@ -72,6 +72,53 @@ export function respondToLetter(
   }
 
   return { ok: true, letter };
+}
+
+/**
+ * 依 NPC 唯一 id 取得或穩定註冊對應的 worldV2 lifeId（不依賴名稱或陣列順序）
+ */
+export function resolveOrRegisterNpcLifeId(
+  world: Phase2World,
+  npc: Pick<Character, 'id' | 'name' | 'gender' | 'age' | 'maxAge'>
+): string {
+  if (world.registry.lives[npc.id]) {
+    return npc.id;
+  }
+  const stableLifeId = npc.id.startsWith('life_') ? npc.id : `life_npc_${npc.id}`;
+  if (world.registry.lives[stableLifeId]) {
+    return stableLifeId;
+  }
+  const stableSoulId = `soul_npc_${npc.id}`;
+  createSoulAndLife(world.registry, {
+    soulId: stableSoulId,
+    lifeId: stableLifeId,
+    name: npc.name,
+    gender: npc.gender,
+    orientation: '皆可',
+    race: '天族',
+    age: npc.age,
+    apparentAge: 22,
+    maxAge: npc.maxAge,
+    personality: {
+      sociability: 60,
+      expressiveness: 60,
+      empathy: 65,
+      morality: 70,
+      ambition: 55,
+      scheming: 40,
+      romanceView: 70,
+      possessiveness: 50,
+      initiative: 60,
+      courage: 60,
+      pride: 55,
+      stability: 65,
+    },
+    avatarRef: { renderer: 'svg-procedural' },
+    birthMonth: world.celestialMonth,
+  });
+  world.tiers[stableLifeId] = 'core';
+  world.goals[stableLifeId] = '感情';
+  return stableLifeId;
 }
 
 /**

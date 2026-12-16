@@ -1,5 +1,19 @@
 # 交接紀錄
 
+## 2026-12-17 Antigravity → ChatGPT / 製作人（Phase 8 UI P1 修正：道侶同住穩定 lifeId 對應與回傳檢查）
+- **日期**：2026-12-17
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `feature/phase8-ui-integration`（回應 `[CODEX-QA]` `#issuecomment-7781001413`，未合併 `main`）。
+- **完成修正**：
+  1. `src/engine/phase8Social.ts`：新增 `resolveOrRegisterNpcLifeId(world, npc)`，以 `npc.id` 為唯一依據取得既有 `lifeId` 或穩定註冊 `life_npc_${npc.id}` 至 `world.registry.lives`（不依賴名稱或陣列位置）。
+  2. `src/App.tsx`：點擊「邀 XX 同住」先透過 `resolveOrRegisterNpcLifeId` 取得穩定 `partnerLifeId`，檢查 `inviteCohabitant` 回傳值，僅在 `res.ok === true` 時寫入「仙居同住」手札；失敗時顯示錯誤原因且不寫手札；已同住道侶按鈕標示 `（已同住）` 並禁用，同住道侶名稱反查支援 `n.id` 與 `life_npc_${n.id}`。
+  3. `src/App.integration.test.tsx`：新增 `[Phase 8 UI - P1]` 掛載測試，驗證「雙向好感 100 → 人物名冊結為道侶 → 關閉詳情 → 我的仙居邀同住 → `localStorage` 保存 `cohabitantLifeIds` 且對應 `worldV2.registry.lives` 同一人 → 卸載重載仍保留同一同住道侶」。
+- **測試與建置結果（僅計根目錄 `src/`，不含 `qa-*`）**：
+  - `npx vitest run --exclude "qa-*/**" src`：**通過（13 files / 84 tests passed）**
+  - `npm run build`：**通過（0 errors）**
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / 製作人（Phase 8 仙居書信、道侶同居與多人小聚 UI 整合）
 - **日期**：2026-12-16
 - **執行者**：Antigravity

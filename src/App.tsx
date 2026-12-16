@@ -28,6 +28,7 @@ import {
   createPhase8SocialSystem,
   hostGathering,
   inviteCohabitant,
+  resolveOrRegisterNpcLifeId,
   respondToLetter,
 } from './engine/phase8Social';
 import {
@@ -1667,31 +1668,50 @@ export default function App() {
                         >
                           舉辦仙居小聚（-2 精力）
                         </button>
-                        {spouseNpcs.map((sp) => (
-                          <button
-                            key={sp.id}
-                            onClick={() => {
-                              setGame((prev) => {
-                                const next = cloneState(prev);
-                                if (!next.worldV2) return prev;
-                                if (!next.socialSystem) {
-                                  next.socialSystem = createPhase8SocialSystem();
+                        {spouseNpcs.map((sp) => {
+                          const stableId = sp.id.startsWith('life_') ? sp.id : `life_npc_${sp.id}`;
+                          const alreadyCohabiting =
+                            social.cohabitantLifeIds.includes(sp.id) ||
+                            social.cohabitantLifeIds.includes(stableId);
+                          return (
+                            <button
+                              key={sp.id}
+                              disabled={alreadyCohabiting}
+                              onClick={() => {
+                                let failureReason: string | null = null;
+                                setGame((prev) => {
+                                  const next = cloneState(prev);
+                                  if (!next.worldV2) {
+                                    failureReason = '世界資料尚未初始化，暫時無法邀請同住。';
+                                    return prev;
+                                  }
+                                  if (!next.socialSystem) {
+                                    next.socialSystem = createPhase8SocialSystem();
+                                  }
+                                  const partnerLifeId = resolveOrRegisterNpcLifeId(next.worldV2, sp);
+                                  const res = inviteCohabitant(next.socialSystem, next.worldV2, partnerLifeId);
+                                  if (!res.ok) {
+                                    failureReason = res.error;
+                                    return prev;
+                                  }
+                                  addChronicle(next, '社交', '仙居同住', `你邀【${sp.name}】入駐仙居共修。`, [sp.id]);
+                                  return next;
+                                });
+                                if (failureReason) {
+                                  alert(failureReason);
                                 }
-                                inviteCohabitant(next.socialSystem, next.worldV2, sp.id);
-                                addChronicle(next, '社交', '仙居同住', `你邀【${sp.name}】入駐仙居共修。`, [sp.id]);
-                                return next;
-                              });
-                            }}
-                          >
-                            邀 {sp.name} 同住
-                          </button>
-                        ))}
+                              }}
+                            >
+                              {alreadyCohabiting ? `${sp.name}（已同住）` : `邀 ${sp.name} 同住`}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
 
                     {social.cohabitantLifeIds.length > 0 && (
                       <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                        同住道侶：{social.cohabitantLifeIds.map((id) => game.npcs.find((n) => n.id === id)?.name ?? activeWorldV2.registry.lives[id]?.name ?? id).join('、')}
+                        同住道侶：{social.cohabitantLifeIds.map((id) => game.npcs.find((n) => n.id === id || `life_npc_${n.id}` === id)?.name ?? activeWorldV2.registry.lives[id]?.name ?? id).join('、')}
                       </div>
                     )}
 
