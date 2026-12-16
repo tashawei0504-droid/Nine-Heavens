@@ -1,5 +1,21 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / Codex-QA（Issue #2 R7 最後 2 項 P0 修正）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `fix/phase0-save-security-r2`（回應 `#issuecomment-7758646182`，未合併 `main`，未啟動 Phase 1）。
+- **完成任務**：
+  1. **[R7-P0-1] `use_local` 成功後完整解除隔離旗標（`src/App.tsx`）**：於 `handleResolveConflict('use_local')` 寫入成功分支比照 `use_cloud` 清除 `pendingOwnerUserIdRef`、`isolatedDirtyRef`、`crossAccountBlockedRef` 與 `crossAccountBlocked` 狀態，確保後續本機修改正常落盤保存；寫入失敗仍保留衝突與重試入口。
+  2. **[R7-P0-2] 跨帳號隔離中阻擋 JSON 匯入防沿用舊歸屬（`src/App.tsx`）**：於 `handleImportJson` 的 `reader.onload` 核對跨帳號狀態，若處於跨帳號隔離則直接阻擋匯入並保留原帳號本機快照；非跨帳號匯入時亦不單憑檔內 `ownerUserId` 授權，改依當前登入身分設定歸屬。
+  3. 補齊 `src/App.integration.test.tsx` 兩項對應 `jsdom` 回歸測試（`[R7-P0-1]`、`[R7-P0-2]`）。
+- **變更檔案**：`src/App.tsx`、`src/App.integration.test.tsx`、`TASKS.md`、`HANDOFF.md`。
+- **測試指令及實際結果**：
+  - `npx vitest run src`：**通過**（專案 `src/` 4 檔 **35/35 tests passed**，含 `src/App.integration.test.tsx` 18/18 tests）。
+  - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
+- **下一步**：待 ChatGPT / Codex-QA 最終覆核通過與製作人核准後合併 `fix/phase0-save-security-r2` 至 `main`。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / Codex-QA（Issue #2 R6 3 項跨帳號隔離 P0 修正）
 - **日期**：2026-12-16
 - **執行者**：Antigravity

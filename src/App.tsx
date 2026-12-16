@@ -438,6 +438,10 @@ export default function App() {
 
       if (up.ok) {
         worldOwnerUserIdRef.current = targetUserId;
+        pendingOwnerUserIdRef.current = null;
+        isolatedDirtyRef.current = false;
+        crossAccountBlockedRef.current = false;
+        setCrossAccountBlocked(false);
         persistLocalSave(gameRef.current, targetUserId);
         setCloudConflict(null);
         setCloudReadyUserId(targetUserId);
@@ -483,6 +487,23 @@ export default function App() {
         alert(`匯入失敗：${parsed.error}`);
         return;
       }
+
+      // 跨帳號隔離期間禁止直接匯入並沿用舊帳號歸屬覆寫本機快照（R7-P0-2）
+      const isCrossAccountNow =
+        crossAccountBlockedRef.current ||
+        (user?.id &&
+          worldOwnerUserIdRef.current !== null &&
+          worldOwnerUserIdRef.current !== user.id);
+      if (isCrossAccountNow) {
+        alert('目前本機仍保留其他帳號之存檔快照，已暫停匯入以防跨帳號覆寫。');
+        return;
+      }
+
+      // 不單憑匯入檔內 ownerUserId 授權：同帳號維持 user.id，未登入則歸屬設為 null
+      worldOwnerUserIdRef.current = user?.id ?? null;
+      pendingOwnerUserIdRef.current = null;
+      isolatedDirtyRef.current = false;
+      crossAccountBlockedRef.current = false;
       setLocalSaveBlocked(false);
       setCrossAccountBlocked(false);
       setCorruptedWarning(null);
