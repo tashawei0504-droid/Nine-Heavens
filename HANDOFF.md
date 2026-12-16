@@ -1,5 +1,21 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / 製作人（Issue #2 回歸驗收）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：獨立測試分支 `test/phase0-save-regression`（基於 `main` `9b22ac3`），嚴格遵守 Issue #2 範圍，未修改任何正式程式碼、資料庫、schema 或實際存檔，未提前啟動 Phase 1。
+- **完成任務**：新增隔離測試 `src/engine/phase0Regression.test.ts`（7 tests）與 `src/lib/supabase.test.ts`（5 tests）及驗收報告 `PHASE0_REGRESSION_REPORT.md`，逐項重現或驗證 Issue #2 全部風險情境。
+- **變更檔案**：`src/engine/phase0Regression.test.ts`、`src/lib/supabase.test.ts`、`PHASE0_REGRESSION_REPORT.md`、`TASKS.md`、`HANDOFF.md`。
+- **測試指令及實際結果**：
+  - `npm test`（`vitest run`）：**通過**（3 test files, 17/17 tests passed, 468ms）。
+  - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
+  - **未測項**：真實 DOM 測試、Vercel 公開部署頁（https://nine-heavens.vercel.app/）測試帳號端對端實測。
+- **存檔影響**：無（隔離測試僅使用記憶體 `localStorage` 與 mock Supabase）。
+- **阻礙／待確認**：已重現 4 項邊界風險（`localIsFresh` 第一月改名誤判、`localSaveBlocked` 未擋空雲端首次上傳、`cloudReady` 未綁定 `userId`、`saveManager.ts` 缺少 `unlockedRecipes` 預設補齊與陣列型別阻擋），詳見 `PHASE0_REGRESSION_REPORT.md`。依 Issue #2 指示，正式程式修正與線上實測待製作人確認授權後再執行。
+- **下一步**：等待製作人與 ChatGPT 審閱 `PHASE0_REGRESSION_REPORT.md` 並確認是否核准落實上述 4 項最小修正，完成後再推進 Phase 1。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT
 - **日期**：2026-12-16
 - **執行者**：Antigravity
