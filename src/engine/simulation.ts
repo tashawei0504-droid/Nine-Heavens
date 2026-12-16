@@ -13,6 +13,11 @@ import {
   stepPhase5RomanceMonth,
 } from './phase5Romance';
 import {
+  createPhase6TribulationSystem,
+  seedInitialTribulations,
+  stepPhase6TribulationMonth,
+} from './phase6Tribulation';
+import {
   Character,
   ChronicleCategory,
   ChronicleEntry,
@@ -133,6 +138,8 @@ export function createInitialGameState(playerName = '雲知微'): GameState {
   seedInitialNpcOffices(officeSystem, worldV2);
   const romanceSystem = createPhase5RomanceSystem();
   seedInitialRedThreads(romanceSystem, worldV2);
+  const tribulationSystem = createPhase6TribulationSystem();
+  seedInitialTribulations(tribulationSystem, worldV2);
 
   const state: GameState = {
     year: 1,
@@ -167,6 +174,7 @@ export function createInitialGameState(playerName = '雲知微'): GameState {
     watchlist: createEmptyWatchlist(),
     officeSystem,
     romanceSystem,
+    tribulationSystem,
     onboardingDone: false,
     pendingPromotion: null,
     aiSettings: {
@@ -348,6 +356,13 @@ export function advanceMonth(prev: GameState): GameState {
     seedInitialRedThreads(next.romanceSystem, next.worldV2);
   }
   stepPhase5RomanceMonth(next.romanceSystem, next.worldV2);
+
+  // 月度歷劫關鍵節點與輪迴演化（Phase 6）
+  if (!next.tribulationSystem) {
+    next.tribulationSystem = createPhase6TribulationSystem();
+    seedInitialTribulations(next.tribulationSystem, next.worldV2);
+  }
+  stepPhase6TribulationMonth(next.tribulationSystem, next.worldV2);
   if (!next.pendingPromotion) {
     const proposal = evaluateMonthlyPromotion(next.officeSystem, 'life_player');
     if (proposal) {

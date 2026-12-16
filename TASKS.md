@@ -15,5 +15,6 @@
 - [x] Phase 4（九部門、官階、公務）：於獨立分支 `feature/phase4-offices` 建立九部門編制、高階唯一職缺、未任職零權限控管、九專精跨部門保留與部門專屬例行公務（`src/types/phase4.ts`、`src/engine/phase4Offices.ts`、`src/engine/phase4Offices.test.ts`），3/3 測試與 `npm run build` 通過。
 - [x] 可玩性與 UX 架構整合修正（回應 ChatGPT `#issuecomment-7760586426`）：於獨立分支 `fix/playable-ux-integration`（`cb96d2a`）完成 4 項整合與舊 v1 遷移保護，獲 `[CODEX-QA]` PASS，待製作人核准合併至 `main`。
 - [x] Phase 4 完整十階逐級升遷鏈與 NPC 官職聯動：於獨立分支 `feature/phase4-full-promotion`（`d600183`）補齊九部門十階編制（無品→九品→八品→…→一品）、跨部門平調不跳階、舊檔職位自動補齊、以及核心 NPC 預先任職與月度考評晉升天庭公報聯動，`phase4Offices.test.ts` 5/5、`App.integration.test.tsx` 21/21 與 `npm run build` 全數通過。
-- [x] Phase 5（紅線、姻緣、家庭——情感自主與因果連續）：於獨立分支 `feature/phase5-red-thread-family` 建立動態八類紅線與九種權限操作（牽線不強制愛情、斷緣不清除感情、合法／違法干預皆留可追溯因果）、不為攻略改取向之自主伴侶締結／拒絕／分手、凡間婚姻不自動轉天界道侶、生育／靈胎／收養血緣家譜，並整合至 `GameState` 與名冊「姻緣」分頁；`phase5Romance.test.ts` 3/3、`App.integration.test.tsx` 21/21 與 `npm run build` 全數通過。
+- [x] Phase 5（紅線、姻緣、家庭——情感自主與因果連續）：於獨立分支 `feature/phase5-red-thread-family`（`8f90316`）完成並獲 `[CODEX-QA]` PASS，已依製作人核准快進合併至 `main`。
+- [x] Phase 6（歷劫、凡間人生、死亡、輪迴——跨人生可追溯）：於獨立分支 `feature/phase6-tribulation-reincarnation` 建立八類歷劫、七類觸發來源、七大關鍵節點（出生→童年→少年→成年→晚年→死亡→歸位）、獨立凡間 `lifeId` 共享 `soulId`、封存天界記憶、多人共劫、失敗延長輪迴重啟新世與跨人生譜系追溯，並整合至 `GameState`、舊存檔遷移保護與名冊「渡劫」分頁；`phase6Tribulation.test.ts` 3/3、`App.integration.test.tsx` 22/22 與 `npm run build` 全數通過。
 - [ ] 後續階段依 ROADMAP.md，不同 AI 不得同時修改同一核心檔案而不協調。

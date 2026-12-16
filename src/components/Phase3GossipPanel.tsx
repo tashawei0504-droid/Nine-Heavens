@@ -11,6 +11,7 @@ import {
 } from '../engine/phase3Gossip';
 import { Phase2World } from '../types/phase2';
 import { Phase5RomanceSystem } from '../types/phase5';
+import { Phase6TribulationSystem } from '../types/phase6';
 
 export interface Phase3GossipPanelProps {
   world: Phase2World;
@@ -19,6 +20,7 @@ export interface Phase3GossipPanelProps {
   onChangeWatchlist: (next: Watchlist) => void;
   mode: 'gossip' | 'roster';
   romanceSystem?: Phase5RomanceSystem;
+  tribulationSystem?: Phase6TribulationSystem;
 }
 
 /**
@@ -31,6 +33,7 @@ export const Phase3GossipPanel: React.FC<Phase3GossipPanelProps> = ({
   onChangeWatchlist,
   mode,
   romanceSystem,
+  tribulationSystem,
 }) => {
   const [rosterTab, setRosterTab] = useState<RosterTab>('all');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
@@ -184,6 +187,38 @@ export const Phase3GossipPanel: React.FC<Phase3GossipPanelProps> = ({
               </button>
             </div>
           ))}
+        </div>
+      ) : rosterTab === 'tribulation' && tribulationSystem && Object.keys(tribulationSystem.records).length > 0 ? (
+        <div style={{ maxHeight: 540, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {Object.values(tribulationSystem.records).map((rec) => {
+            const celestial = world.registry.lives[rec.celestialLifeId];
+            return (
+              <div key={rec.tribulationId} className="npc-card" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                <div>
+                  <strong>{celestial?.name ?? rec.celestialLifeId}</strong>
+                  <span className="tag tag-red" style={{ marginLeft: 6 }}>
+                    {rec.category}劫
+                  </span>
+                  <span className="tag tag-jade" style={{ marginLeft: 4 }}>
+                    {rec.stage}（{rec.outcome}）
+                  </span>
+                  <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 3 }}>
+                    凡世：{rec.mortalName}（{rec.mortalAge}歲）｜ 觸發：{rec.trigger}
+                    {rec.coTribulationSoulIds.length > 0 ? ' ｜ 多人共劫' : ''}
+                    {rec.memoryRetention ? ` ｜ 記憶：${rec.memoryRetention}` : ''}
+                  </div>
+                </div>
+                {celestial && (
+                  <button
+                    className={watchlist.lifeIds.includes(celestial.lifeId) ? 'btn-jade' : ''}
+                    onClick={() => onChangeWatchlist(toggleWatchLife(world, watchlist, celestial.lifeId))}
+                  >
+                    {watchlist.lifeIds.includes(celestial.lifeId) ? '★ 已關注' : '☆ 關注'}
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       ) : (
         <div style={{ maxHeight: 540, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
