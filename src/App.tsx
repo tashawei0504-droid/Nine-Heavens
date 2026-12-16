@@ -66,8 +66,12 @@ export default function App() {
     cloudUpdatedAt?: string;
   } | null>(null);
   const [conflictResolving, setConflictResolving] = useState(false);
+  const [crossAccountBlocked, setCrossAccountBlocked] = useState(false);
   const conflictResolvingRef = useRef(false);
   const conflictOpSeqRef = useRef(0);
+  const importOpSeqRef = useRef(0);
+  const crossAccountBlockedRef = useRef(false);
+  crossAccountBlockedRef.current = crossAccountBlocked;
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('');
@@ -186,10 +190,12 @@ export default function App() {
     const sessionSeq = authSessionSeqRef.current;
     cancelPendingWrite();
 
-    // 切換帳號或登出時立即清除舊衝突、解鎖衝突操作鎖與就緒狀態
+    // 切換帳號或登出時立即清除舊衝突、解鎖衝突操作鎖、取消舊匯入回呼與就緒狀態
     conflictResolvingRef.current = false;
     conflictOpSeqRef.current += 1;
+    importOpSeqRef.current += 1;
     setConflictResolving(false);
+    setCrossAccountBlocked(false);
     setCloudReadyUserId(null);
     setCloudConflict(null);
     setSyncErrorMsg('');
@@ -229,8 +235,9 @@ export default function App() {
         const isExistingUnowned =
           hasLocalExistingSave.current && worldOwnerUserIdRef.current === null;
         if (isOwnedByOther || isPendingByOther || isExistingUnowned) {
+          setCrossAccountBlocked(true);
           setSyncStatus('error');
-          setSyncErrorMsg('偵測到本機存檔屬於其他帳號或歸屬不明，已暫停自動上傳以防止跨帳號覆寫。');
+          setSyncErrorMsg('偵測到本機存檔屬於其他帳號或歸屬不明，已暫停本機與雲端自動寫入以防止跨帳號覆寫。');
           return;
         }
         pendingOwnerUserIdRef.current = targetUserId;
@@ -291,7 +298,11 @@ export default function App() {
       isFirstRender.current = false;
     } else if (!skipNextCloudPush.current) {
       hasLocalUserChanges.current = true;
-      if (
+      if (crossAccountBlockedRef.current && user?.id) {
+        // 跨帳號隔離期間的編輯不得沿用原帳號歸屬
+        worldOwnerUserIdRef.current = null;
+        pendingOwnerUserIdRef.current = user.id;
+      } else if (
         user?.id &&
         worldOwnerUserIdRef.current === null &&
         pendingOwnerUserIdRef.current === null
@@ -300,10 +311,10 @@ export default function App() {
       }
     }
 
-    if (!localSaveBlocked) {
+    if (!localSaveBlocked && !crossAccountBlocked) {
       persistLocalSave(game, worldOwnerUserIdRef.current);
     }
-  }, [game, localSaveBlocked]);
+  }, [game, localSaveBlocked, crossAccountBlocked]);
 
   // 雲端帳號綁定就緒後序列化防抖同步
   useEffect(() => {
@@ -411,8 +422,19 @@ export default function App() {
   const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const capturedSessionSeq = authSessionSeqRef.current;
+    importOpSeqRef.current += 1;
+    const capturedImportSeq = importOpSeqRef.current;
+
     const reader = new FileReader();
     reader.onload = () => {
+      // 核對登入批次與匯入序號：切帳或已有較新匯入時忽略過期回呼
+      if (
+        authSessionSeqRef.current !== capturedSessionSeq ||
+        importOpSeqRef.current !== capturedImportSeq
+      ) {
+        return;
+      }
       const text = String(reader.result ?? '');
       const parsed = parseAndMigrateSave(text);
       if (!parsed.ok) {
@@ -420,6 +442,7 @@ export default function App() {
         return;
       }
       setLocalSaveBlocked(false);
+      setCrossAccountBlocked(false);
       setCorruptedWarning(null);
       setGame(parsed.envelope.state);
       setSelectedNpcId(parsed.envelope.state.npcs[0]?.id ?? null);

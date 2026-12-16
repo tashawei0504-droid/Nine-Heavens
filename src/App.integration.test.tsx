@@ -547,4 +547,136 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     expect(upsertCloudSaveMock).toHaveBeenCalledTimes(callsBeforeEmpty + 1);
     expect(upsertCloudSaveMock.mock.calls[callsBeforeEmpty][1].player.name).toBe('新仙號');
   });
+
+  it('[R5-P0-1] 舊帳號 JSON 匯入回呼在切帳後必須被忽略，不可覆寫新帳號 B', async () => {
+    vi.useFakeTimers();
+    const readers: Array<{ onload: (() => void) | null; result: string }> = [];
+    const OriginalFileReader = globalThis.FileReader;
+    class MockFileReader {
+      onload: (() => void) | null = null;
+      result = '';
+      readAsText() {
+        readers.push(this);
+      }
+    }
+    vi.stubGlobal('FileReader', MockFileReader);
+    vi.stubGlobal('alert', vi.fn());
+
+    try {
+      const stateA = createInitialGameState('QA_A');
+      const stateB = createInitialGameState('QA_B');
+      const fileA = createSaveEnvelope(createInitialGameState('QA_A_FILE'), 'user-A');
+
+      loadCloudSaveMock.mockResolvedValueOnce({
+        status: 'found',
+        envelope: createSaveEnvelope(stateA, 'user-A'),
+      });
+      upsertCloudSaveMock.mockResolvedValue({ ok: true });
+
+      await act(async () => {
+        root.render(<App />);
+      });
+      await act(async () => {
+        emitAuth({ id: 'user-A', email: 'a@test.com' });
+      });
+
+      // A 打開存檔視窗並觸發 JSON 匯入（暫停 FileReader）
+      const cloudBtn = findButtonByText(container, '雲端：');
+      await act(async () => {
+        cloudBtn!.click();
+      });
+      const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+      const fakeFile = new File([JSON.stringify(fileA)], 'a.json', { type: 'application/json' });
+      Object.defineProperty(fileInput, 'files', { value: [fakeFile], configurable: true });
+      await act(async () => {
+        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      expect(readers).toHaveLength(1);
+
+      // 登出切至 B 並選用雲端 QA_B
+      await act(async () => {
+        emitAuth(null);
+      });
+      loadCloudSaveMock.mockResolvedValueOnce({
+        status: 'found',
+        envelope: createSaveEnvelope(stateB, 'user-B'),
+      });
+      await act(async () => {
+        emitAuth({ id: 'user-B', email: 'b@test.com' });
+      });
+      const useCloudB = findButtonByText(container, '使用雲端存檔');
+      await act(async () => {
+        useCloudB!.click();
+      });
+      expect(container.textContent).toContain('QA_B');
+
+      // 放行 A 的過期 FileReader.onload 並推進 1100ms
+      readers[0].result = JSON.stringify(fileA);
+      await act(async () => {
+        readers[0].onload?.();
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(1100);
+      });
+
+      expect(container.textContent).toContain('QA_B');
+      expect(container.textContent).not.toContain('QA_A_FILE');
+      expect(upsertCloudSaveMock).not.toHaveBeenCalled();
+    } finally {
+      vi.stubGlobal('FileReader', OriginalFileReader);
+    }
+  });
+
+  it('[R5-P0-2] B 跨帳號停寫期間更名不可改寫 A 的本機快照，且切回空 A 不得沿用原歸屬上傳', async () => {
+    vi.useFakeTimers();
+    const stateA = createInitialGameState('QA_A');
+    loadCloudSaveMock.mockResolvedValueOnce({
+      status: 'found',
+      envelope: createSaveEnvelope(stateA, 'user-A'),
+    });
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await act(async () => {
+      emitAuth({ id: 'user-A', email: 'a@test.com' });
+    });
+    expect(container.textContent).toContain('QA_A');
+
+    // A 登出，登入查無列的 B（觸發跨帳號停寫與本機隔離）
+    await act(async () => {
+      emitAuth(null);
+    });
+    loadCloudSaveMock.mockResolvedValueOnce({ status: 'not_found' });
+    await act(async () => {
+      emitAuth({ id: 'user-B', email: 'b@test.com' });
+    });
+
+    // B 嘗試改名為 QA_B_EDIT
+    const customizeBtn = findButtonByText(container, '更名 / 捏臉');
+    await act(async () => {
+      customizeBtn!.click();
+    });
+    const nameInput = container.querySelector('input[maxlength="10"]') as HTMLInputElement;
+    const setNativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setNativeValue.call(nameInput, 'QA_B_EDIT');
+      nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    // 本機 localStorage 必須仍完整保留 A 的原始快照 QA_A
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    expect(saved.ownerUserId).toBe('user-A');
+    expect(saved.state.player.name).toBe('QA_A');
+
+    // 切回 A 且模擬 A 查無列 -> 絕不可把 QA_B_EDIT 以 A 的名義上傳
+    loadCloudSaveMock.mockResolvedValueOnce({ status: 'not_found' });
+    await act(async () => {
+      emitAuth({ id: 'user-A', email: 'a@test.com' });
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(1100);
+    });
+    expect(upsertCloudSaveMock).not.toHaveBeenCalled();
+  });
 });

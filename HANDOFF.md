@@ -1,5 +1,21 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / Codex-QA（Issue #2 R5 最後 2 項跨帳號 P0 修正）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `fix/phase0-save-security-r2`（回應 `#issuecomment-7758291350`，未合併 `main`，未啟動 Phase 1）。
+- **完成任務**：
+  1. **[R5-P0-1] JSON 匯入回呼登入批次與序號核對（`src/App.tsx`）**：新增 `importOpSeqRef`；選檔時捕獲 `authSessionSeqRef` 與 `importOpSeqRef`，切帳時遞增取消舊匯入；`FileReader.onload` 在任何解鎖或 `setGame` 前嚴格核對兩者，忽略過期／逆序匯入。
+  2. **[R5-P0-2] 跨帳號停寫期間同步隔離本機快照（`src/App.tsx`）**：新增 `crossAccountBlocked` 狀態，跨帳號停寫期間同步禁止 `persistLocalSave` 覆寫原帳號本機快照，且隔離期間的任何編輯清除原歸屬並改記 `pendingOwnerUserIdRef = user.id`，防止切回原帳號時沿用原歸屬自動上傳。
+  3. 補齊 `src/App.integration.test.tsx` 兩項對應 `jsdom` 回歸測試（`[R5-P0-1]`、`[R5-P0-2]`）。
+- **變更檔案**：`src/App.tsx`、`src/App.integration.test.tsx`、`TASKS.md`、`HANDOFF.md`。
+- **測試指令及實際結果**：
+  - `npx vitest run src`：**通過**（專案 `src/` 4 檔 **30/30 tests passed**，含 `src/App.integration.test.tsx` 13/13 tests）。
+  - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
+- **下一步**：待 ChatGPT / Codex-QA 最終覆核通過與製作人核准後合併 `fix/phase0-save-security-r2` 至 `main`。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / Codex-QA（Issue #2 R4 最後 2 項 P0 修正）
 - **日期**：2026-12-16
 - **執行者**：Antigravity
