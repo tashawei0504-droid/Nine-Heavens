@@ -59,6 +59,8 @@ export interface CareerRecord {
   departmentId: DepartmentId | null;
   positionId: string | null;
   rank: OfficeRank;
+  /** M07：現職累計任期（月），升遷／降職／新任時歸零，跨月遞增 */
+  tenureMonths?: number;
   merit: number; // 功德
   performance: number; // 政績
   reputation: number; // 聲望

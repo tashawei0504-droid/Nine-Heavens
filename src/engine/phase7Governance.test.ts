@@ -84,9 +84,9 @@ describe('Phase 7 天規、五級刑罰、四幣別經濟與節慶聯動', () =>
 
     // 案例 1：九品降職 -> 履歷無品、positionId 同步為 siming_clerk、原 siming_junior 移出、專精保留
     expect(applyEntryOffice(officeSys, npcA, 'siming').ok).toBe(true);
-    for (let i = 0; i < 3; i += 1) completeRoutineDuty(officeSys, npcA);
+    for (let i = 0; i < 6; i += 1) completeRoutineDuty(officeSys, npcA);
     expect(assignOffice(officeSys, npcA, 'siming_junior').ok).toBe(true);
-    expect(officeSys.careers[npcA].expertise['命理']).toBe(15);
+    expect(officeSys.careers[npcA].expertise['命理']).toBe(18);
 
     const f1 = fileLawCase(govSys, world, {
       accusedLifeId: npcA,
@@ -101,7 +101,7 @@ describe('Phase 7 天規、五級刑罰、四幣別經濟與節慶聯動', () =>
     expect(officeSys.careers[npcA].positionId).toBe('siming_clerk');
     expect(officeSys.positions['siming_junior'].incumbents).not.toContain(npcA);
     expect(officeSys.positions['siming_clerk'].incumbents).toContain(npcA);
-    expect(officeSys.careers[npcA].expertise['命理']).toBe(15);
+    expect(officeSys.careers[npcA].expertise['命理']).toBe(18);
 
     // 案例 2：一品唯一主官降職 -> 降為二品且一品唯一職缺立即釋出
     const careerB = ensureCareerRecord(officeSys, npcB);

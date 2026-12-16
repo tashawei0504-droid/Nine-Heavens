@@ -988,25 +988,27 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     // 不可有直接「晉升主官」按鈕
     expect(findButtonByText(container, '晉升主官')).toBeUndefined();
 
-    // 辦理公務應消耗 1 點行動點（直接斷言行動點 3 -> 2）
-    expect(container.textContent).toContain('行動點：3 / 3');
+    // M03–M04：辦理公務改為消耗 3 日（不消耗社交精力，無舊 AP 阻擋）
+    expect(container.textContent).toContain('天元 1 年 1 月 1 日');
+    expect(container.textContent).toContain('社交精力：10 / 10');
     const dutyBtn = findButtonByText(container, '辦理公務：');
     expect(dutyBtn).toBeDefined();
     await act(async () => {
       dutyBtn!.click();
     });
-    expect(container.textContent).toContain('行動點：2 / 3');
-    expect(container.textContent).toContain('政績：12');
+    expect(container.textContent).toContain('天元 1 年 1 月 4 日');
+    expect(container.textContent).toContain('社交精力：10 / 10');
+    expect(container.textContent).toContain('政績：6');
 
-    // 切去「人物名冊」再切回「仙官公務」，政績與官職必須完整保留
-    const rosterTab = findButtonByText(container, '人物名冊');
+    // 切去「三界探索」再切回「仙官公務」，政績與官職必須完整保留
+    const exploreTab = findButtonByText(container, '三界探索');
     await act(async () => {
-      rosterTab!.click();
+      exploreTab!.click();
     });
     await act(async () => {
       officeTab!.click();
     });
-    expect(container.textContent).toContain('政績：12');
+    expect(container.textContent).toContain('政績：6');
   });
 
   it('[UX-4] 舊版 v1（天元 1 年 8 月且缺新欄位）載入前備份原文、略過導引，且主曆與三界曆同步 8→9', async () => {
@@ -1086,11 +1088,12 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     const npcCareerIds = Object.keys(migratedSaved.state.officeSystem.careers).filter(
       (id) => id !== 'life_player'
     );
-    expect(npcCareerIds.length).toBeGreaterThanOrEqual(9);
+    // M01 初期小人口下仍會為所有初期核心 NPC 預先任職
+    expect(npcCareerIds.length).toBeGreaterThanOrEqual(4);
 
-    // 結算三個月，三界動態應出現 NPC 官職異動天庭公報
+    // 結算 6 個月，滿足任期後三界動態應出現 NPC 官職異動天庭公報
     const nextMonthBtn = findButtonByText(container, '結算下月');
-    for (let i = 0; i < 3; i += 1) {
+    for (let i = 0; i < 6; i += 1) {
       await act(async () => {
         nextMonthBtn!.click();
       });

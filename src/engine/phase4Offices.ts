@@ -300,10 +300,15 @@ export function assignOffice(
     ].incumbents.filter((id) => id !== lifeId);
   }
 
+  const previousRank = career.rank;
+  const hadOffice = Boolean(career.positionId);
   target.incumbents.push(lifeId);
   career.departmentId = target.departmentId;
   career.positionId = target.positionId;
   career.rank = target.rank;
+  if (!hadOffice || previousRank !== target.rank) {
+    career.tenureMonths = 0;
+  }
   return { ok: true, career };
 }
 
@@ -321,6 +326,7 @@ export function resignOffice(sys: Phase4OfficeSystem, lifeId: string): CareerRec
   career.departmentId = null;
   career.positionId = null;
   career.rank = '無品';
+  career.tenureMonths = 0;
   return career;
 }
 
@@ -369,8 +375,33 @@ export function demoteOfficeOneRank(sys: Phase4OfficeSystem, lifeId: string): Ca
   return resignOffice(sys, lifeId);
 }
 
+/** M07 可設定之各品階最低任期月數（未滿任期不得晉升，防止 3 次例行公務直跳） */
+export const MIN_TENURE_MONTHS_BY_RANK: Record<OfficeRank, number> = {
+  無品: 3,
+  九品: 6,
+  八品: 12,
+  七品: 12,
+  六品: 24,
+  五品: 24,
+  四品: 36,
+  三品: 60,
+  二品: 60,
+  一品: 999,
+};
+
 /**
- * 一鍵完成當前部門例行公務（Q12：未任職無法執行；完成提升政績、功德、聲望與所屬部門專精）
+ * 跨月遞增所有在職角色之現職任期（M07）
+ */
+export function incrementAllOfficeTenures(sys: Phase4OfficeSystem): void {
+  for (const career of Object.values(sys.careers)) {
+    if (career.departmentId && career.positionId) {
+      career.tenureMonths = (career.tenureMonths ?? 0) + 1;
+    }
+  }
+}
+
+/**
+ * 一鍵完成當前部門例行公務（M07：僅提供小幅累積，絕不直接觸發升遷）
  */
 export function completeRoutineDuty(
   sys: Phase4OfficeSystem,
@@ -381,10 +412,10 @@ export function completeRoutineDuty(
     return { ok: false, error: '目前尚未任職任何天庭部門，無法執行公務。' };
   }
   const dept = DEPARTMENTS[career.departmentId];
-  career.performance += 12;
-  career.merit += 10;
-  career.reputation += 4;
-  career.expertise[dept.expertise] += 5;
+  career.performance += 6;
+  career.merit += 5;
+  career.reputation += 2;
+  career.expertise[dept.expertise] += 3;
   return {
     ok: true,
     departmentName: dept.name,
@@ -441,6 +472,12 @@ export function evaluateMonthlyPromotion(
   const nextPosId = `${career.departmentId}_${nextSpec.suffix}`;
   const nextPos = sys.positions[nextPosId];
   if (!nextPos) return null;
+
+  // M07：定期考評須先檢查現職任期門檻（未滿任期不得晉升）
+  const minTenure = MIN_TENURE_MONTHS_BY_RANK[career.rank] ?? 3;
+  if ((career.tenureMonths ?? 0) < minTenure) {
+    return null;
+  }
 
   // 職缺已滿額則暫不推薦
   if (nextPos.maxIncumbents !== null && nextPos.incumbents.length >= nextPos.maxIncumbents) {
@@ -530,7 +567,8 @@ export function stepNpcOfficesMonth(sys: Phase4OfficeSystem, world: Phase2World)
     const life = world.registry.lives[lifeId];
     if (!life || life.status !== '存續') continue;
 
-    // 核心／關注 NPC 每月辦理公務累積功德政績
+    // 核心／關注 NPC 每月累積任期並辦理公務累積功德政績
+    sys.careers[lifeId].tenureMonths = (sys.careers[lifeId].tenureMonths ?? 0) + 1;
     const tier = world.tiers[lifeId];
     if (tier === 'core' || world.watchedLifeIds.includes(lifeId)) {
       completeRoutineDuty(sys, lifeId);

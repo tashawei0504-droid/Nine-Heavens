@@ -97,6 +97,58 @@ export function createPhase2World(seed: number, options: CreateWorldOptions = {}
 }
 
 /**
+ * M01 按需生成新 NPC（遊歷、公務、宴會、介紹等情境使用），確保 soulId / lifeId 唯一且不重骰既有角色
+ */
+export function spawnOnDemandNpc(
+  world: Phase2World,
+  options: { tier?: PopulationTier; gender?: Gender; race?: RaceType } = {}
+): string {
+  const rng = new SeededRng(world.rngState);
+  const existingCount = Object.keys(world.registry.souls).length;
+  let seq = existingCount + 1;
+  while (world.registry.souls[`soul_${seq}`]) {
+    seq += 1;
+  }
+  const soulId = `soul_${seq}`;
+  const lifeId = `life_${seq}_1`;
+  const gender: Gender = options.gender ?? (rng.next() < 0.5 ? 'female' : 'male');
+  const name = rng.pick(SURNAMES) + rng.pick(gender === 'female' ? GIVEN_FEMALE : GIVEN_MALE);
+
+  createSoulAndLife(world.registry, {
+    soulId,
+    lifeId,
+    name,
+    gender,
+    orientation: rng.pick(ORIENTATIONS),
+    race: options.race ?? rng.pick(RACES),
+    age: rng.int(80, 1200),
+    apparentAge: rng.int(18, 32),
+    maxAge: 10000,
+    personality: {
+      sociability: rng.int(10, 95),
+      expressiveness: rng.int(10, 95),
+      empathy: rng.int(10, 95),
+      morality: rng.int(10, 95),
+      ambition: rng.int(10, 95),
+      scheming: rng.int(10, 95),
+      romanceView: rng.int(10, 95),
+      possessiveness: rng.int(10, 95),
+      initiative: rng.int(10, 95),
+      courage: rng.int(10, 95),
+      pride: rng.int(10, 95),
+      stability: rng.int(10, 95),
+    },
+    avatarRef: { renderer: 'svg-procedural' },
+    birthMonth: world.celestialMonth,
+  });
+
+  world.tiers[lifeId] = options.tier ?? 'general';
+  world.goals[lifeId] = rng.pick(GOALS);
+  world.rngState = rng.getState();
+  return lifeId;
+}
+
+/**
  * 關注人物（Q03）：將一般人口提升至 core 模擬層級（不改變情感機率）
  */
 export function promoteToWatched(world: Phase2World, lifeId: string): boolean {

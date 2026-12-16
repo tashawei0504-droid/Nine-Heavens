@@ -113,6 +113,8 @@ export interface IntelQueryFilter {
   onlyFavorites?: boolean;
   onlyWatched?: boolean;
   keyword?: string;
+  /** M02：若提供已認識名單，則八卦須涉及至少一名已認識角色（完全陌生人私密八卦予以隱藏） */
+  knownLifeIds?: string[];
 }
 
 /**
@@ -128,6 +130,7 @@ export function queryVisibleIntels(
   const watchedSet = new Set(watchlist.lifeIds);
   const pairSet = new Set(watchlist.pairKeys);
   const favSet = new Set(watchlist.favoriteIntelIds);
+  const knownSet = filter.knownLifeIds ? new Set(filter.knownLifeIds) : null;
 
   return world.intels
     .filter((intel) => {
@@ -136,9 +139,15 @@ export function queryVisibleIntels(
         return false;
       }
       if (filter.onlyFavorites && !favSet.has(intel.id)) return false;
+      const evt = world.events.find((e) => e.id === intel.eventRef);
+      const parties = evt?.parties ?? intel.knownBy;
+      if (knownSet) {
+        const involvesKnown =
+          parties.some((id) => knownSet.has(id)) ||
+          intel.knownBy.some((id) => knownSet.has(id));
+        if (!involvesKnown) return false;
+      }
       if (filter.onlyWatched) {
-        const evt = world.events.find((e) => e.id === intel.eventRef);
-        const parties = evt?.parties ?? intel.knownBy;
         const hitLife = parties.some((id) => watchedSet.has(id));
         const hitPair =
           parties.length >= 2 && pairSet.has(normalizePairKey(parties[0], parties[1]));

@@ -19,12 +19,14 @@ export interface Phase3GossipPanelProps {
   viewer: ViewerPermissions;
   onChangeWatchlist: (next: Watchlist) => void;
   mode: 'gossip' | 'roster';
+  /** M02：已認識名單，供八卦情報過濾完全陌生人之私密動態 */
+  knownLifeIds?: string[];
   romanceSystem?: Phase5RomanceSystem;
   tribulationSystem?: Phase6TribulationSystem;
 }
 
 /**
- * 三界動態與人物名冊受控元件（與主存檔世界及統一曆法同步）
+ * 三界動態受控元件（與主存檔世界及統一曆法同步）
  */
 export const Phase3GossipPanel: React.FC<Phase3GossipPanelProps> = ({
   world,
@@ -32,6 +34,7 @@ export const Phase3GossipPanel: React.FC<Phase3GossipPanelProps> = ({
   viewer,
   onChangeWatchlist,
   mode,
+  knownLifeIds,
   romanceSystem,
   tribulationSystem,
 }) => {
@@ -40,8 +43,13 @@ export const Phase3GossipPanel: React.FC<Phase3GossipPanelProps> = ({
   const [onlyWatched, setOnlyWatched] = useState(false);
 
   const visibleIntels = useMemo(
-    () => queryVisibleIntels(world, viewer, watchlist, { onlyFavorites, onlyWatched }),
-    [world, viewer, watchlist, onlyFavorites, onlyWatched]
+    () =>
+      queryVisibleIntels(world, viewer, watchlist, {
+        onlyFavorites,
+        onlyWatched,
+        knownLifeIds,
+      }),
+    [world, viewer, watchlist, onlyFavorites, onlyWatched, knownLifeIds]
   );
 
   const roster = useMemo(

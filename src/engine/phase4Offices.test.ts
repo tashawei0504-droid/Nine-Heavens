@@ -73,6 +73,7 @@ describe('Phase 4 九部門、十階逐級升遷、防跳級與 NPC 官職聯動
     career.reputation = 250;
 
     for (let step = 0; step < 9; step += 1) {
+      career.tenureMonths = 60;
       const proposal = evaluateMonthlyPromotion(sys, 'life_climber');
       expect(proposal).not.toBeNull();
       // 五品以上屬於高階重要升遷
@@ -99,9 +100,10 @@ describe('Phase 4 九部門、十階逐級升遷、防跳級與 NPC 官職聯動
     delete sys.positions['danfang_rank8'];
 
     expect(applyEntryOffice(sys, 'life_1', 'siming').ok).toBe(true);
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < 12; i += 1) {
       completeRoutineDuty(sys, 'life_1');
     }
+    sys.careers['life_1'].tenureMonths = 6;
     // 無品 -> 九品
     const p9 = evaluateMonthlyPromotion(sys, 'life_1');
     expect(p9?.rank).toBe('九品');
@@ -109,6 +111,7 @@ describe('Phase 4 九部門、十階逐級升遷、防跳級與 NPC 官職聯動
 
     // 九品 -> 八品（自動補齊舊檔缺少的 siming_rank8）
     ensureDepartmentPositions(sys);
+    sys.careers['life_1'].tenureMonths = 12;
     const p8 = evaluateMonthlyPromotion(sys, 'life_1');
     expect(p8?.rank).toBe('八品');
     expect(assignOffice(sys, 'life_1', p8!.targetPositionId).ok).toBe(true);
@@ -120,7 +123,7 @@ describe('Phase 4 九部門、十階逐級升遷、防跳級與 NPC 官職聯動
     expect(sys.careers['life_1'].rank).toBe('八品');
     expect(sys.careers['life_1'].departmentId).toBe('danfang');
     expect(getCareerPermissions(sys, 'life_1').allowedActions).toContain('tend_herb');
-    expect(sys.careers['life_1'].expertise['命理']).toBe(30);
+    expect(sys.careers['life_1'].expertise['命理']).toBe(36);
   });
 
   it('NPC 預先任職並與玩家採相同考核規則，晉升時寫入天庭公報八卦', () => {
@@ -139,9 +142,9 @@ describe('Phase 4 九部門、十階逐級升遷、防跳級與 NPC 官職聯動
     seedInitialNpcOffices(sys, world);
     expect(sys.careers[resignedNpcId].positionId).toBeNull();
 
-    // 推進 3 個月考核，應有核心 NPC 達標晉升並於 world.intels 寫入天庭公報
+    // 推進 8 個月考核，應有核心 NPC 達標晉升並於 world.intels 寫入天庭公報
     let totalPromos = 0;
-    for (let m = 1; m <= 4; m += 1) {
+    for (let m = 1; m <= 8; m += 1) {
       world.celestialMonth += 1;
       totalPromos += stepNpcOfficesMonth(sys, world);
     }

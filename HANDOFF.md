@@ -1,5 +1,24 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / 製作人（Issue #3 M01–M18 試玩修正）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `fix/m01-m18-core-overhaul`（基於 `main` `67adff5`，未合併 `main`；暫停 Phase 8–10 新增擴張，保留既有 `feature/phase8-residence-explore-social` 不回退）。
+- **完成任務（對照 Issue #3 M01–M18）**：
+  1. **規格覆寫文件**：更新 `GAME_DESIGN.md`、`DECISIONS.md`、`DATA_SCHEMA.md`、`TEST_PLAN.md`，明列 M01–M18 優先覆寫舊版衝突條款。
+  2. **Batch A（動態社交圈與資訊可見性，M01–M02、M15）**：開局僅生成少量初期角色（不再塞入 100 名陌生人），新增 `spawnOnDemandNpc` 按需生成穩定不重骰 `soulId`/`lifeId`；分離 `knownLifeIds` 與世界人口，`queryVisibleIntels` 依 `knownLifeIds` 過濾完全陌生人私密八卦；移除 UI 中 `【司命簿窺探】` 與隱藏情感數值直顯。
+  3. **Batch B（日數制、社交精力與事件中斷，M03–M06）**：移除舊 AP 限制，新增 `advanceDays`（逐日推進、每日社交精力 +1 至上限 10、跨 30 日才觸發一次月結且不重製社交精力、多日行動遇重大事件暫停並保留剩餘天數於 `pendingAction`）與 `consumeSocialEnergy`（僅社交互動消耗，非社交行動不受阻擋）。
+  4. **Batch C（官職任期制與身份同步，M07–M08）**：`CareerRecord` 新增 `tenureMonths`，新增可設定之 `MIN_TENURE_MONTHS_BY_RANK`（無品 3 月、九品 6 月、八/七品 12 月、六/五品 24 月、四品 36 月、三/二品 60 月）與調降單次例行公務收益，確保 3 次例行公務絕不直接升遷；新增 `syncPlayerOfficeIdentity` 於入職／升遷／辭官／跨月即時同步玩家名帖。
+  5. **Batch D（介面、名冊與背包，M09–M14、M16–M18）**：靜坐修練（5 日）、閉關苦修（15 日）、神關突破移入「我的仙居」並自左欄移除；左上角更名為「人物名冊」且保留原紅線譜人像框視覺、移除重複名冊分頁、僅顯示已認識角色、右上角 `☆/★` 關注鈕（`stopPropagation` 不開彈窗）且關注置頂、分類下拉（全部/關注/種族/部門/門派/男/女）＋動態次級篩選；點擊角色開啟可關閉之「角色詳情彈窗」，「個人生平履歷」預設收折可點擊展開；贈禮改為「贈送珍寶」按鈕開啟背包選擇器，確認始扣物與精力、取消不扣；左欄新增「背包」按鈕。
+  6. **保守舊檔遷移**：`saveManager.ts` 偵測缺 `day`/`socialEnergy`/`knownLifeIds` 時於寫入前備份原文至 `PRE_MIGRATION_BACKUP_KEY`，且僅將已關注或有互動紀錄者納入 `knownLifeIds`（不將陌生人全標為已認識）。
+- **變更檔案**：`GAME_DESIGN.md`、`DECISIONS.md`、`DATA_SCHEMA.md`、`TEST_PLAN.md`、`TASKS.md`、`HANDOFF.md`、`src/types/game.ts`、`src/types/phase4.ts`、`src/engine/phase2Engine.ts`、`src/engine/phase3Gossip.ts`、`src/engine/phase4Offices.ts`、`src/engine/simulation.ts`、`src/engine/saveManager.ts`、`src/components/Phase3GossipPanel.tsx`、`src/components/Phase4OfficePanel.tsx`、`src/App.tsx`、`src/engine/m01_m18.test.ts`、`src/engine/phase4Offices.test.ts`、`src/engine/phase7Governance.test.ts`、`src/App.integration.test.tsx`。
+- **測試指令及實際結果（僅計專案根目錄 `src/`，不含 `qa-*` 備份）**：
+  - `npx vitest run --exclude "qa-*/**" src`：**通過**（12 files / 75 tests passed，含 `src/engine/m01_m18.test.ts` 4/4、`src/App.integration.test.tsx` 23/23、`src/engine/phase4Offices.test.ts` 5/5、`src/engine/phase7Governance.test.ts` 4/4）。
+  - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
+- **下一步**：請 ChatGPT / `[CODEX-QA]` 覆核 `fix/m01-m18-core-overhaul`（Issue #3），待製作人確認後再合併至 `main`。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / 製作人（Phase 7 天規、刑罰、經濟與節慶聯動）
 - **日期**：2026-12-16
 - **執行者**：Antigravity

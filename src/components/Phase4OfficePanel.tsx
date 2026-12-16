@@ -60,17 +60,17 @@ export const Phase4OfficePanel: React.FC<Phase4OfficePanelProps> = ({
               {playerName}・{currentDept && currentPos ? `${currentDept.name}・${currentPos.title}（${career.rank}）` : '無品散仙（尚未任職）'}
             </div>
             <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 3 }}>
-              功德：{career.merit} ｜ 政績：{career.performance} ｜ 聲望：{career.reputation} ｜ 機密權限：
+              任期：{career.tenureMonths ?? 0} 月 ｜ 功德：{career.merit} ｜ 政績：{career.performance} ｜ 聲望：{career.reputation} ｜ 機密權限：
               {perms.canReadSecret ? '已解鎖' : '未解鎖'}
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button
               className="btn-primary"
-              disabled={!perms.hasOffice || actionPoints < 1}
+              disabled={!perms.hasOffice}
               onClick={onCompleteDuty}
             >
-              {currentDept ? `辦理公務：${currentDept.routineTitle}（-1 行動）` : '請先至下方求職入職'}
+              {currentDept ? `辦理公務：${currentDept.routineTitle}（3 日）` : '請先至下方求職入職'}
             </button>
             {perms.hasOffice && <button onClick={onResign}>辭官</button>}
             <button onClick={() => setShowJobBoard((v) => !v)}>

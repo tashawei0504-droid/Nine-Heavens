@@ -1,9 +1,11 @@
 import { generateMonthlyMissions, HERBS, PILL_RECIPES } from '../data/worldData';
-import { createPhase2World, stepCelestialMonth } from './phase2Engine';
+import { createPhase2World, spawnOnDemandNpc, stepCelestialMonth } from './phase2Engine';
 import { createEmptyWatchlist } from './phase3Gossip';
 import {
   createPhase4OfficeSystem,
+  DEPARTMENTS,
   evaluateMonthlyPromotion,
+  incrementAllOfficeTenures,
   seedInitialNpcOffices,
   stepNpcOfficesMonth,
 } from './phase4Offices';
@@ -25,8 +27,11 @@ import {
   Character,
   ChronicleCategory,
   ChronicleEntry,
+  DAYS_PER_MONTH,
+  DEFAULT_MAX_SOCIAL_ENERGY,
   GameState,
   LocationId,
+  PendingDayAction,
   PendingEvent,
   RealmName,
   RelationLabel,
@@ -130,14 +135,15 @@ export function createInitialGameState(playerName = '雲知微'): GameState {
     relations: {},
   };
 
+  // M01：開局僅生成少量符合身分／居所的初期角色，不再一開始塞滿陌生人
   const npcs: Character[] = [
-    ...Array.from({ length: 10 }, (_, i) => generateRandomNpc(i)),
-    generateMortalCultivatorNpc(10),
-    generateMortalCultivatorNpc(11),
+    ...Array.from({ length: 3 }, (_, i) => generateRandomNpc(i)),
+    generateMortalCultivatorNpc(3),
   ];
   seedInitialRelations(player, npcs);
 
-  const worldV2 = createPhase2World(20261216, { coreCount: 30, generalCount: 70 });
+  // M01：世界初期僅生成少量角色，其餘依遊歷／公務／事件按需生成
+  const worldV2 = createPhase2World(20261216, { coreCount: 6, generalCount: 2 });
   const officeSystem = createPhase4OfficeSystem();
   seedInitialNpcOffices(officeSystem, worldV2);
   const romanceSystem = createPhase5RomanceSystem();
@@ -146,9 +152,17 @@ export function createInitialGameState(playerName = '雲知微'): GameState {
   seedInitialTribulations(tribulationSystem, worldV2);
   const governanceSystem = createPhase7GovernanceSystem();
 
+  const initialWorldLifeIds = Object.keys(worldV2.registry.lives).slice(0, 3);
+  const knownLifeIds = [...npcs.map((n) => n.id), ...initialWorldLifeIds];
+
   const state: GameState = {
     year: 1,
     month: 1,
+    day: 1,
+    socialEnergy: DEFAULT_MAX_SOCIAL_ENERGY,
+    maxSocialEnergy: DEFAULT_MAX_SOCIAL_ENERGY,
+    knownLifeIds,
+    pendingAction: null,
     actionPoints: 3,
     maxActionPoints: 3,
     spiritStones: 120,
@@ -328,6 +342,22 @@ export function resolvePendingEvent(prev: GameState, effect: 'help' | 'sabotage'
   return next;
 }
 
+/**
+ * M08：即時同步玩家角色卡片（title / sect）與官職系統狀態，避免畫面顯示與實際任職不一致
+ */
+export function syncPlayerOfficeIdentity(state: GameState): void {
+  const career = state.officeSystem?.careers?.life_player;
+  if (!career || !career.departmentId || !career.positionId) {
+    state.player.sect = '無所屬部門';
+    state.player.title = '暫未任職散仙';
+    return;
+  }
+  const dept = DEPARTMENTS[career.departmentId];
+  const pos = state.officeSystem?.positions?.[career.positionId];
+  state.player.sect = dept ? dept.name : state.player.sect;
+  state.player.title = pos ? `${pos.rank}・${pos.title}` : `${career.rank}仙吏`;
+}
+
 export function advanceMonth(prev: GameState): GameState {
   const next = cloneState(prev);
 
@@ -354,7 +384,9 @@ export function advanceMonth(prev: GameState): GameState {
     next.officeSystem = createPhase4OfficeSystem();
     seedInitialNpcOffices(next.officeSystem, next.worldV2);
   }
+  incrementAllOfficeTenures(next.officeSystem);
   stepNpcOfficesMonth(next.officeSystem, next.worldV2);
+  syncPlayerOfficeIdentity(next);
 
   // 月度紅線、姻緣與家庭自主演化（Phase 5）
   if (!next.romanceSystem) {
@@ -582,14 +614,105 @@ export function advanceMonth(prev: GameState): GameState {
   return next;
 }
 
-export function exploreLocation(prev: GameState, locationId: LocationId): { next: GameState; message: string } {
-  const next = cloneState(prev);
-  if (next.actionPoints <= 0) {
-    return { next: prev, message: '本月行動點已用盡！' };
+/**
+ * M04：檢查並扣除社交精力（僅與他人互動消耗；非社交行動不呼叫此函式）
+ */
+export function consumeSocialEnergy(
+  state: GameState,
+  cost = 1
+): { ok: boolean; next: GameState; message?: string } {
+  const maxEnergy = state.maxSocialEnergy ?? DEFAULT_MAX_SOCIAL_ENERGY;
+  const current = state.socialEnergy ?? maxEnergy;
+  if (current < cost) {
+    return {
+      ok: false,
+      next: state,
+      message: `社交精力不足（目前 ${current}/${maxEnergy}，需 ${cost} 點），可先進行公務、修練或休息恢復。`,
+    };
   }
-  next.actionPoints -= 1;
+  const next = cloneState(state);
+  next.maxSocialEnergy = maxEnergy;
+  next.socialEnergy = current - cost;
+  return { ok: true, next };
+}
 
-  // 55% 機率偶遇全新隨機 NPC（人界必出修仙者）
+/**
+ * M03–M06：逐日推進引擎（批次推進等價逐日推進）
+ * - 每日社交精力 +1（上限 maxSocialEnergy，不隨換月重製）
+ * - 僅於跨月邊界（day > DAYS_PER_MONTH）觸發一次月結
+ * - 多日行動遇涉及玩家之重大事件時暫停，保留剩餘天數於 pendingAction
+ */
+export function advanceDays(
+  prev: GameState,
+  days: number,
+  options: {
+    actionType?: PendingDayAction['type'];
+    actionLabel?: string;
+    allowInterrupt?: boolean;
+    forceInterruptForTest?: boolean;
+  } = {}
+): { next: GameState; interrupted: boolean; remainingDays: number; monthsCrossed: number } {
+  if (days <= 0) {
+    return { next: prev, interrupted: false, remainingDays: 0, monthsCrossed: 0 };
+  }
+
+  let cur = cloneState(prev);
+  const maxEnergy = cur.maxSocialEnergy ?? DEFAULT_MAX_SOCIAL_ENERGY;
+  cur.maxSocialEnergy = maxEnergy;
+  if (typeof cur.socialEnergy !== 'number') cur.socialEnergy = maxEnergy;
+  if (typeof cur.day !== 'number' || cur.day < 1) cur.day = 1;
+
+  let monthsCrossed = 0;
+
+  for (let step = 0; step < days; step++) {
+    // 每日社交精力恢復 +1（不超過上限，跨月不重製）
+    cur.socialEnergy = Math.min(maxEnergy, (cur.socialEnergy ?? maxEnergy) + 1);
+    cur.day = (cur.day ?? 1) + 1;
+
+    if (cur.day > DAYS_PER_MONTH) {
+      const preservedEnergy = cur.socialEnergy;
+      const preservedKnown = cur.knownLifeIds ? [...cur.knownLifeIds] : undefined;
+      cur = advanceMonth(cur);
+      cur.day = 1;
+      cur.socialEnergy = preservedEnergy;
+      cur.maxSocialEnergy = maxEnergy;
+      if (preservedKnown) cur.knownLifeIds = preservedKnown;
+      monthsCrossed += 1;
+    }
+
+    const remaining = days - step - 1;
+    const shouldInterrupt =
+      options.allowInterrupt !== false &&
+      remaining > 0 &&
+      !cur.pendingEvent &&
+      cur.npcs.length > 0 &&
+      (options.forceInterruptForTest === true || Math.random() < 0.06);
+
+    if (shouldInterrupt) {
+      cur.pendingEvent = generatePendingEvent(cur);
+      cur.pendingAction = {
+        type: options.actionType ?? 'rest',
+        label: options.actionLabel ?? '日程推進',
+        remainingDays: remaining,
+      };
+      return { next: cur, interrupted: true, remainingDays: remaining, monthsCrossed };
+    }
+  }
+
+  cur.pendingAction = null;
+  return { next: cur, interrupted: false, remainingDays: 0, monthsCrossed };
+}
+
+export function exploreLocation(prev: GameState, locationId: LocationId): { next: GameState; message: string } {
+  // M03–M04：三界遊歷消耗 3 天，不消耗社交精力，亦不受舊 AP 上限阻擋
+  const advanced = advanceDays(prev, 3, {
+    actionType: 'explore',
+    actionLabel: '三界遊歷',
+  });
+  const next = advanced.next;
+  const knownSet = new Set(next.knownLifeIds ?? []);
+
+  // 55% 機率偶遇全新隨機 NPC（人界必出修仙者），並按需納入已認識名單
   if (next.npcs.length < 24 && Math.random() < 0.55) {
     const newcomer =
       locationId === 'mortal_realm'
@@ -609,11 +732,17 @@ export function exploreLocation(prev: GameState, locationId: LocationId): { next
       memory: [],
     };
     next.npcs.push(newcomer);
+    knownSet.add(newcomer.id);
+    if (next.worldV2) {
+      const worldLifeId = spawnOnDemandNpc(next.worldV2, { tier: 'general' });
+      knownSet.add(worldLifeId);
+    }
+    next.knownLifeIds = Array.from(knownSet);
 
     const msg =
       locationId === 'mortal_realm'
-        ? `你在人界紅塵偶遇一位凡間修仙者【${newcomer.name}】（${newcomer.sect}・${newcomer.title}），二人相談甚歡，已收錄進《司命簿》！`
-        : `你在此處閒逛時邂逅了【${newcomer.name}】（${newcomer.sect}・${newcomer.title}），已收錄進你的《司命簿》！`;
+        ? `你在人界紅塵遊歷三日，偶遇凡間修仙者【${newcomer.name}】（${newcomer.sect}・${newcomer.title}），二人相談甚歡，已收錄進人物名冊！`
+        : `你在此處遊歷三日，邂逅了【${newcomer.name}】（${newcomer.sect}・${newcomer.title}），已收錄進人物名冊！`;
     addChronicle(next, '奇遇', `偶遇新面孔：${newcomer.name}`, msg, [newcomer.id]);
     return { next, message: msg };
   }
@@ -623,7 +752,7 @@ export function exploreLocation(prev: GameState, locationId: LocationId): { next
   next.spiritStones += stones;
   const expGain = randInt(10, 20);
   next.player.realm.exp += expGain;
-  const msg = `你在此地四處遊歷，意外拾得散落仙晶 +${stones}，觀景悟道修為 +${expGain}。`;
+  const msg = `你在此地遊歷三日，意外拾得散落仙晶 +${stones}，觀景悟道修為 +${expGain}。`;
   addChronicle(next, '奇遇', '三界遊歷奇遇', msg);
   return { next, message: msg };
 }

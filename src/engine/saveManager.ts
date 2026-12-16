@@ -1,5 +1,10 @@
 import { PILL_RECIPES } from '../data/worldData';
-import { Character, GameState } from '../types/game';
+import {
+  Character,
+  DAYS_PER_MONTH,
+  DEFAULT_MAX_SOCIAL_ENERGY,
+  GameState,
+} from '../types/game';
 import { createPhase2World } from './phase2Engine';
 import { createEmptyWatchlist } from './phase3Gossip';
 import {
@@ -172,9 +177,42 @@ export function sanitizeGameState(state: GameState): GameState {
 
   const initialStones = typeof state.spiritStones === 'number' ? state.spiritStones : 120;
   const governanceSystem = state.governanceSystem ?? createPhase7GovernanceSystem(initialStones);
+  const maxSocialEnergy =
+    typeof state.maxSocialEnergy === 'number' && state.maxSocialEnergy > 0
+      ? state.maxSocialEnergy
+      : DEFAULT_MAX_SOCIAL_ENERGY;
+  const socialEnergy =
+    typeof state.socialEnergy === 'number'
+      ? Math.max(0, Math.min(maxSocialEnergy, state.socialEnergy))
+      : maxSocialEnergy;
+  const day =
+    typeof state.day === 'number' && state.day >= 1 && state.day <= DAYS_PER_MONTH
+      ? state.day
+      : 1;
+
+  // M01–M02 保守遷移：缺 knownLifeIds 時僅納入已關注或已有互動紀錄者，不將所有陌生人一次標為已認識
+  const watchlist = state.watchlist ?? createEmptyWatchlist();
+  const knownLifeIds: string[] = Array.isArray(state.knownLifeIds)
+    ? state.knownLifeIds
+    : Array.from(
+        new Set([
+          ...watchlist.lifeIds,
+          ...state.npcs
+            .filter((n) => {
+              const rel = state.player.relations?.[n.id];
+              return Boolean(rel && (rel.label !== '陌生' || rel.affection > 0 || rel.memory.length > 0));
+            })
+            .map((n) => n.id),
+        ])
+      );
 
   return {
     ...state,
+    day,
+    socialEnergy,
+    maxSocialEnergy,
+    knownLifeIds,
+    pendingAction: state.pendingAction ?? null,
     gifts: state.gifts && typeof state.gifts === 'object' ? state.gifts : {},
     wardrobe: state.wardrobe && typeof state.wardrobe === 'object' ? state.wardrobe : {},
     herbs: state.herbs && typeof state.herbs === 'object' ? state.herbs : {},
@@ -187,7 +225,7 @@ export function sanitizeGameState(state: GameState): GameState {
     chronicle: Array.isArray(state.chronicle) ? state.chronicle : [],
     pendingEvent: state.pendingEvent ?? null,
     worldV2,
-    watchlist: state.watchlist ?? createEmptyWatchlist(),
+    watchlist,
     officeSystem,
     romanceSystem,
     tribulationSystem,
@@ -253,6 +291,9 @@ export function parseAndMigrateSave(rawInput: string | unknown): ParseSaveResult
 
     // 先在淨化／補齊前偵測是否缺少整合欄位或為舊版編制，避免被 in-place 補齊掩蓋
     const missingUnifiedFields =
+      rawState.day === undefined ||
+      rawState.socialEnergy === undefined ||
+      rawState.knownLifeIds === undefined ||
       rawState.worldV2 === undefined ||
       rawState.watchlist === undefined ||
       rawState.officeSystem === undefined ||

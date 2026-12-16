@@ -192,9 +192,28 @@ export interface CosmeticItem {
   desc: string;
 }
 
+export const DAYS_PER_MONTH = 30;
+export const DEFAULT_MAX_SOCIAL_ENERGY = 10;
+
+export interface PendingDayAction {
+  type: 'cultivate' | 'seclude' | 'explore' | 'duty' | 'rest';
+  label: string;
+  remainingDays: number;
+  payload?: Record<string, string | number>;
+}
+
 export interface GameState {
   year: number;
   month: number;
+  /** M03–M06 日數制（1..DAYS_PER_MONTH，預設 30 日＝1 天界月＝1 人間年） */
+  day?: number;
+  /** M04 社交精力（初始／上限 10，每日 +1，僅社交互動消耗） */
+  socialEnergy?: number;
+  maxSocialEnergy?: number;
+  /** M01–M02 已認識角色清單（與世界人口分離） */
+  knownLifeIds?: string[];
+  /** M06 多日行動遇重大事件中斷時保留之剩餘天數 */
+  pendingAction?: PendingDayAction | null;
   actionPoints: number;
   maxActionPoints: number;
   spiritStones: number;

@@ -7,7 +7,12 @@ import { COSMETIC_ITEMS, GIFT_ITEMS, HERBS, LOCATIONS, PILL_RECIPES } from './da
 import { generateAvatar, randInt } from './engine/generator';
 import { generateNpcDialogue } from './engine/narrativeProvider';
 import { createPhase2World } from './engine/phase2Engine';
-import { createDefaultViewer, createEmptyWatchlist, Watchlist } from './engine/phase3Gossip';
+import {
+  createDefaultViewer,
+  createEmptyWatchlist,
+  toggleWatchLife,
+  Watchlist,
+} from './engine/phase3Gossip';
 import {
   applyEntryOffice,
   assignOffice,
@@ -31,12 +36,15 @@ import {
 } from './engine/saveManager';
 import {
   addChronicle,
+  advanceDays,
   advanceMonth,
   cloneState,
   computeRelationLabel,
+  consumeSocialEnergy,
   createInitialGameState,
   exploreLocation,
   resolvePendingEvent,
+  syncPlayerOfficeIdentity,
   tryBreakthrough,
 } from './engine/simulation';
 import { loadCloudSave, supabase, upsertCloudSave } from './lib/supabase';
@@ -64,6 +72,15 @@ export default function App() {
   const [officeNotice, setOfficeNotice] = useState<string>('');
   const [onboardingDept, setOnboardingDept] = useState<DepartmentId | 'none'>('siming');
   const [showRoster, setShowRoster] = useState<boolean>(false);
+  const [rosterCategory, setRosterCategory] = useState<
+    'all' | 'watched' | 'race' | 'dept' | 'sect' | 'male' | 'female'
+  >('all');
+  const [rosterSubFilter, setRosterSubFilter] = useState<string>('all');
+  const [showNpcDetailModal, setShowNpcDetailModal] = useState<boolean>(false);
+  const [showNpcHistory, setShowNpcHistory] = useState<boolean>(false);
+  const [showGiftPickerModal, setShowGiftPickerModal] = useState<boolean>(false);
+  const [selectedGiftId, setSelectedGiftId] = useState<string>('');
+  const [showBagModal, setShowBagModal] = useState<boolean>(false);
   const [showCustomizeModal, setShowCustomizeModal] = useState<boolean>(false);
   const [draftPlayerName, setDraftPlayerName] = useState<string>(game.player.name);
   const [nameInputError, setNameInputError] = useState<string>('');
@@ -640,7 +657,6 @@ export default function App() {
   const handleCompleteDuty = () => {
     setGame((prev) => {
       const next = cloneState(prev);
-      if (!consumeAction(next)) return prev;
       if (!next.officeSystem) {
         next.officeSystem = createPhase4OfficeSystem();
       }
@@ -649,14 +665,18 @@ export default function App() {
         setOfficeNotice(`⚠️ ${res.error}`);
         return prev;
       }
-      setOfficeNotice(`✅ 完成【${res.departmentName}】公務（-1 行動）：政績 +12、功德 +10、${res.expertiseGained}專精 +5。`);
+      const adv = advanceDays(next, 3, { actionType: 'duty', actionLabel: '辦理公務' });
+      syncPlayerOfficeIdentity(adv.next);
+      setOfficeNotice(
+        `✅ 完成【${res.departmentName}】公務（耗時 3 日）：政績 +6、功德 +5、${res.expertiseGained}專精 +3。`
+      );
       addChronicle(
-        next,
+        adv.next,
         '奇遇',
         `${res.departmentName}公務`,
-        `你完成【${res.departmentName}】例行公務，政績 +12、功德 +10、${res.expertiseGained}專精 +5。`
+        `你完成【${res.departmentName}】例行公務（耗時 3 日），政績 +6、功德 +5、${res.expertiseGained}專精 +3。`
       );
-      return next;
+      return adv.next;
     });
   };
 
@@ -665,6 +685,7 @@ export default function App() {
       const next = cloneState(prev);
       if (!next.officeSystem) return prev;
       resignOffice(next.officeSystem, 'life_player');
+      syncPlayerOfficeIdentity(next);
       next.pendingPromotion = null;
       setOfficeNotice('已辭去現職，回復無品散仙（九項專精與功德政績完整保留）。');
       addChronicle(next, '奇遇', '辭官歸隱', '你辭去仙官現職，暫作無品散仙，既得專精與功德皆完整保留。');
@@ -695,6 +716,7 @@ export default function App() {
         setOfficeNotice(`⚠️ ${res.error}`);
         return prev;
       }
+      syncPlayerOfficeIdentity(next);
       next.pendingPromotion = null;
       setOfficeNotice(`🎉 恭喜晉升【${proposal.title}】（${proposal.rank}）！`);
       addChronicle(next, '奇遇', '仙官晉升', `經月度考評核准，你正式晉升【${proposal.title}】（${proposal.rank}）！`);
@@ -717,6 +739,7 @@ export default function App() {
       } else {
         addChronicle(next, '奇遇', '仙籍司登記', '你於仙籍司完成飛升登記，暫作無品散仙自由觀覽三界。');
       }
+      syncPlayerOfficeIdentity(next);
       next.onboardingDone = true;
       return next;
     });
@@ -733,15 +756,33 @@ export default function App() {
 
   const handleCultivate = () => {
     setGame((prev) => {
-      const next = cloneState(prev);
-      if (!consumeAction(next)) return prev;
+      const adv = advanceDays(prev, 5, { actionType: 'cultivate', actionLabel: '靜坐修練' });
+      const next = adv.next;
       const gain = Math.round(randInt(18, 28) * next.player.spiritRoot.bonus);
       next.player.realm.exp += gain;
       addChronicle(
         next,
         '修煉',
-        '雲海吐納',
-        `你在司命閣靜室引導九重天靈氣入體（${next.player.spiritRoot.type}加成），修為精進 +${gain}。`
+        '仙居靜坐修練',
+        `你在仙居靜室引導九重天靈氣入體五日（${next.player.spiritRoot.type}加成），修為精進 +${gain}。`
+      );
+      return next;
+    });
+  };
+
+  const handleSeclude = () => {
+    setGame((prev) => {
+      const adv = advanceDays(prev, 15, { actionType: 'seclude', actionLabel: '仙居閉關' });
+      const next = adv.next;
+      const gain = Math.round(randInt(45, 70) * next.player.spiritRoot.bonus);
+      next.player.realm.exp += gain;
+      addChronicle(
+        next,
+        '修煉',
+        adv.interrupted ? '閉關中途驚變' : '仙居閉關苦修',
+        adv.interrupted
+          ? `你原定閉關十五日，中途因三界變故提前出關（尚餘 ${adv.remainingDays} 日），修為精進 +${gain}。`
+          : `你於仙居閉關十五日潛心悟道，修為大幅精進 +${gain}。`
       );
       return next;
     });
@@ -766,8 +807,9 @@ export default function App() {
     pillId?: string
   ) => {
     if (!selectedNpc) return;
-    if (game.actionPoints <= 0) {
-      alert('本月行動點已用盡，請點擊「結算下月」！');
+    const energyCheck = consumeSocialEnergy(game, 1);
+    if (!energyCheck.ok) {
+      alert(energyCheck.message ?? '社交精力不足！');
       return;
     }
 
@@ -790,8 +832,10 @@ export default function App() {
     setLastDialogue(`${selectedNpc.name}：${dialogue}`);
 
     setGame((prev) => {
-      const next = cloneState(prev);
-      if (!consumeAction(next)) return prev;
+      const deducted = consumeSocialEnergy(prev, 1);
+      if (!deducted.ok) return prev;
+      const adv = advanceDays(deducted.next, 1, { allowInterrupt: false });
+      const next = adv.next;
       const npc = next.npcs.find((n) => n.id === selectedNpc.id);
       if (!npc) return prev;
       const rel = next.player.relations[npc.id];
@@ -1142,11 +1186,14 @@ export default function App() {
               letterSpacing: 0.5,
             }}
           >
-            紅線譜（{game.npcs.length}）・點擊觀看 ▸
+            人物名冊（{(game.knownLifeIds ? game.npcs.filter((n) => game.knownLifeIds!.includes(n.id)) : game.npcs).length}）・點擊觀看 ▸
           </button>
-          <span className="stat-pill">天元 {game.year} 年 {game.month} 月</span>
-          <span className="stat-pill">行動點：{game.actionPoints} / {game.maxActionPoints}</span>
+          <span className="stat-pill">天元 {game.year} 年 {game.month} 月 {game.day ?? 1} 日</span>
+          <span className="stat-pill">社交精力：{game.socialEnergy ?? 10} / {game.maxSocialEnergy ?? 10}</span>
           <span className="stat-pill">仙晶：{game.spiritStones}</span>
+          <button onClick={() => setGame((prev) => advanceDays(prev, 1).next)}>
+            推進 1 日
+          </button>
           <button className="btn-primary" onClick={handleNextMonth}>
             結算下月 →
           </button>
@@ -1248,16 +1295,15 @@ export default function App() {
           </div>
 
           <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-            <button className="btn-jade" style={{ flex: 1 }} onClick={handleCultivate}>
-              靜坐修煉 (-1)
+            <button className="btn-jade" style={{ flex: 1 }} onClick={() => setShowBagModal(true)}>
+              背包（{Object.values(game.gifts ?? {}).reduce((a, b) => a + b, 0) + Object.values(game.pills ?? {}).reduce((a, b) => a + b, 0) + Object.values(game.herbs ?? {}).reduce((a, b) => a + b, 0)}）
             </button>
             <button
               className="btn-primary"
               style={{ flex: 1 }}
-              disabled={game.player.realm.exp < game.player.realm.maxExp}
-              onClick={handleBreakthrough}
+              onClick={() => setActiveTab('residence')}
             >
-              沖關突破
+              前往仙居修練
             </button>
           </div>
 
@@ -1362,12 +1408,6 @@ export default function App() {
               三界動態
             </button>
             <button
-              className={`tab-btn ${activeTab === 'roster' ? 'active' : ''}`}
-              onClick={() => setActiveTab('roster')}
-            >
-              人物名冊
-            </button>
-            <button
               className={`tab-btn ${activeTab === 'offices' ? 'active' : ''}`}
               onClick={() => setActiveTab('offices')}
             >
@@ -1404,20 +1444,9 @@ export default function App() {
               world={activeWorldV2}
               watchlist={activeWatchlist}
               viewer={activeViewer}
+              knownLifeIds={game.knownLifeIds}
               onChangeWatchlist={handleChangeWatchlist}
               mode="gossip"
-            />
-          )}
-
-          {activeTab === 'roster' && (
-            <Phase3GossipPanel
-              world={activeWorldV2}
-              watchlist={activeWatchlist}
-              viewer={activeViewer}
-              onChangeWatchlist={handleChangeWatchlist}
-              mode="roster"
-              romanceSystem={game.romanceSystem}
-              tribulationSystem={game.tribulationSystem}
             />
           )}
 
@@ -1437,6 +1466,40 @@ export default function App() {
 
           {(activeTab === 'explore' || activeTab === 'residence') && (
             <div>
+              {/* M09：我的仙居專屬修練靜室（靜坐修練／閉關／神關突破移入仙居） */}
+              {activeTab === 'residence' && (
+                <div
+                  style={{
+                    border: '1px solid var(--border)',
+                    borderRadius: 8,
+                    padding: 12,
+                    background: '#faf4e8',
+                    marginBottom: 14,
+                  }}
+                >
+                  <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>
+                    🧘 仙居修練靜室（不消耗社交精力）
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginBottom: 10 }}>
+                    目前境界：{game.player.realm.name} {game.player.realm.level} 層（修為 {game.player.realm.exp} / {game.player.realm.maxExp}）
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button className="btn-jade" onClick={handleCultivate}>
+                      靜坐修練（5 日）
+                    </button>
+                    <button onClick={handleSeclude}>
+                      閉關苦修（15 日）
+                    </button>
+                    <button
+                      className="btn-primary"
+                      disabled={game.player.realm.exp < game.player.realm.maxExp}
+                      onClick={handleBreakthrough}
+                    >
+                      神關突破
+                    </button>
+                  </div>
+                </div>
+              )}
               {/* 三界探索地點切換（我的仙居獨立於仙居分頁） */}
               {activeTab === 'explore' && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
@@ -1600,74 +1663,59 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* 互動按鈕 */}
+                  {/* 互動按鈕（M04：僅社交互動消耗社交精力） */}
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-                    <button onClick={() => handleNpcInteract('chat')}>閒聊敘舊 (-1)</button>
-                    <button onClick={() => handleNpcInteract('dual_cultivate')}>月下論道 (-1)</button>
-                    <button onClick={() => handleNpcInteract('gift', 'pill_qiansi')}>
-                      贈牽絲情丹（餘 {game.pills['pill_qiansi'] ?? 0}）
+                    <button onClick={() => handleNpcInteract('chat')}>閒聊敘舊（1 精力）</button>
+                    <button onClick={() => handleNpcInteract('dual_cultivate')}>月下論道（1 精力）</button>
+                    <button
+                      onClick={() => {
+                        const firstOwned = GIFT_ITEMS.find((g) => ((game.gifts ?? {})[g.id] ?? 0) > 0);
+                        setSelectedGiftId(firstOwned?.id ?? '');
+                        setShowGiftPickerModal(true);
+                      }}
+                    >
+                      贈送珍寶
                     </button>
                     <button className="btn-primary" onClick={() => handleNpcInteract('confess')}>
-                      結為道侶（需好感 ≥ 70）
+                      結為道侶
                     </button>
                   </div>
-
-                  {/* 贈送坊市珍寶 */}
-                  {GIFT_ITEMS.some((g) => ((game.gifts ?? {})[g.id] ?? 0) > 0) && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8, alignItems: 'center' }}>
-                      <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>贈送珍寶(-1)：</span>
-                      {GIFT_ITEMS.filter((g) => ((game.gifts ?? {})[g.id] ?? 0) > 0).map((g) => (
-                        <button
-                          key={g.id}
-                          style={{ fontSize: 12, padding: '4px 8px' }}
-                          onClick={() => handleGiveGiftToNpc(g.id)}
-                        >
-                          {g.name}（餘 {(game.gifts ?? {})[g.id]}）
-                        </button>
-                      ))}
-                    </div>
-                  )}
 
                   {lastDialogue && <div className="dialogue-box">{lastDialogue}</div>}
 
-                  {/* 偷看該 NPC 的紅線八卦關係網 */}
+                  {/* 個人生平履歷（M14：預設收折，點擊標題展開／收合） */}
                   <div style={{ marginTop: 12, fontSize: 12 }}>
-                    <strong>【司命簿窺探】{selectedNpc.name} 的三界人際：</strong>
-                    <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      {Object.values(selectedNpc.relations)
-                        .filter((r) => r.targetId !== 'player')
-                        .map((r) => {
-                          const target = game.npcs.find((n) => n.id === r.targetId);
-                          if (!target) return null;
-                          return (
-                            <span key={r.targetId} className="tag">
-                              {target.name}（{r.label} {r.affection}）
-                            </span>
-                          );
-                        })}
-                      {Object.values(selectedNpc.relations).filter((r) => r.targetId !== 'player')
-                        .length === 0 && <span style={{ color: 'var(--ink-muted)' }}>目前尚無紅線糾葛。</span>}
-                    </div>
-                  </div>
-
-                  {/* 個人生平大事件履歷 */}
-                  <div style={{ marginTop: 12, fontSize: 12 }}>
-                    <strong>【個人生平履歷】</strong>
-                    <div
+                    <button
+                      type="button"
+                      onClick={() => setShowNpcHistory((v) => !v)}
                       style={{
-                        marginTop: 5,
-                        maxHeight: 110,
-                        overflowY: 'auto',
-                        background: '#f3eadb',
-                        padding: '6px 10px',
-                        borderRadius: 6,
-                        lineHeight: 1.65,
+                        background: 'transparent',
+                        border: 'none',
+                        padding: 0,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        color: 'var(--ink)',
                       }}
                     >
-                      {selectedNpc.lifeHistory.map((item, idx) => (
-                        <div key={idx}>• {item}</div>
-                      ))}
-                    </div>
+                      {showNpcHistory ? '▾' : '▸'} 【個人生平履歷】（點擊{showNpcHistory ? '收合' : '展開'}）
+                    </button>
+                    {showNpcHistory && (
+                      <div
+                        style={{
+                          marginTop: 5,
+                          maxHeight: 110,
+                          overflowY: 'auto',
+                          background: '#f3eadb',
+                          padding: '6px 10px',
+                          borderRadius: 6,
+                          lineHeight: 1.65,
+                        }}
+                      >
+                        {selectedNpc.lifeHistory.map((item, idx) => (
+                          <div key={idx}>• {item}</div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -1922,80 +1970,318 @@ export default function App() {
         </div>
       )}
 
-      {/* 紅線譜總名錄彈窗 */}
-      {showRoster && (
-        <div className="modal-backdrop" onClick={() => setShowRoster(false)}>
+      {/* M10–M12：統一「人物名冊」彈窗（保留原紅線譜人像框視覺、只顯示已認識角色、關注置頂、分類＋次級篩選） */}
+      {showRoster && (() => {
+        const knownSet = game.knownLifeIds ? new Set(game.knownLifeIds) : null;
+        const knownNpcs = knownSet ? game.npcs.filter((n) => knownSet.has(n.id)) : game.npcs;
+        const watchedSet = new Set(activeWatchlist.lifeIds);
+        const subOptions =
+          rosterCategory === 'sect' || rosterCategory === 'dept'
+            ? Array.from(new Set(knownNpcs.map((n) => n.sect)))
+            : rosterCategory === 'race'
+            ? Array.from(new Set(knownNpcs.map((n) => (n.immortalStatus === '在位仙官' ? '天族' : '人族'))))
+            : [];
+        const filteredNpcs = knownNpcs
+          .filter((n) => {
+            if (rosterCategory === 'watched') return watchedSet.has(n.id);
+            if (rosterCategory === 'male') return n.gender === 'male';
+            if (rosterCategory === 'female') return n.gender === 'female';
+            if (rosterCategory === 'sect' || rosterCategory === 'dept') {
+              return rosterSubFilter === 'all' || n.sect === rosterSubFilter;
+            }
+            if (rosterCategory === 'race') {
+              const raceLabel = n.immortalStatus === '在位仙官' ? '天族' : '人族';
+              return rosterSubFilter === 'all' || raceLabel === rosterSubFilter;
+            }
+            return true;
+          })
+          .slice()
+          .sort((a, b) => (watchedSet.has(b.id) ? 1 : 0) - (watchedSet.has(a.id) ? 1 : 0));
+
+        return (
+          <div className="modal-backdrop" onClick={() => setShowRoster(false)}>
+            <div
+              className="modal-card"
+              style={{ width: 'min(760px, 95vw)', maxHeight: '85vh', overflowY: 'auto' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <h3 style={{ margin: 0 }}>人物名冊（已結識 {knownNpcs.length} 位）</h3>
+                <button onClick={() => setShowRoster(false)}>關閉 ✕</button>
+              </div>
+
+              <div style={{ display: 'flex', gap: 8, marginBottom: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>分類篩選：</span>
+                <select
+                  aria-label="人物名冊分類"
+                  value={rosterCategory}
+                  onChange={(e) => {
+                    setRosterCategory(e.target.value as typeof rosterCategory);
+                    setRosterSubFilter('all');
+                  }}
+                  style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 12 }}
+                >
+                  <option value="all">全部（{knownNpcs.length}）</option>
+                  <option value="watched">關注</option>
+                  <option value="race">種族</option>
+                  <option value="dept">部門</option>
+                  <option value="sect">門派</option>
+                  <option value="male">男</option>
+                  <option value="female">女</option>
+                </select>
+                {subOptions.length > 0 && (
+                  <select
+                    aria-label="次級分類篩選"
+                    value={rosterSubFilter}
+                    onChange={(e) => setRosterSubFilter(e.target.value)}
+                    style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 12 }}
+                  >
+                    <option value="all">全部細項</option>
+                    {subOptions.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <div className="npc-grid">
+                {filteredNpcs.map((npc) => {
+                  const rel = game.player.relations[npc.id];
+                  const isWatched = watchedSet.has(npc.id);
+                  const isSel = selectedNpc?.id === npc.id;
+                  return (
+                    <div
+                      key={npc.id}
+                      className={`npc-card ${isSel ? 'selected' : ''}`}
+                      style={{ position: 'relative' }}
+                      onClick={() => {
+                        setSelectedNpcId(npc.id);
+                        setShowNpcHistory(false);
+                        setLastDialogue('');
+                        setShowNpcDetailModal(true);
+                      }}
+                    >
+                      <button
+                        type="button"
+                        aria-label={`關注 ${npc.name}`}
+                        style={{
+                          position: 'absolute',
+                          top: 6,
+                          right: 6,
+                          fontSize: 14,
+                          padding: '1px 6px',
+                          background: isWatched ? '#f2c97d' : 'transparent',
+                          border: '1px solid var(--border)',
+                          borderRadius: 6,
+                          cursor: 'pointer',
+                        }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleChangeWatchlist(toggleWatchLife(activeWorldV2, activeWatchlist, npc.id));
+                        }}
+                      >
+                        {isWatched ? '★' : '☆'}
+                      </button>
+                      <AvatarSvg genes={npc.avatar} gender={npc.gender} size={54} />
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontWeight: 700, fontSize: 14 }}>
+                          {npc.name}{' '}
+                          <span style={{ fontSize: 12, color: npc.gender === 'male' ? '#3a6289' : '#a63434' }}>
+                            {npc.gender === 'male' ? '♂' : '♀'}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                          {npc.sect}・{npc.title}
+                        </div>
+                        <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+                          <span className="tag tag-red">{rel?.label ?? '點頭之交'}</span>
+                          <span className="tag">
+                            📍{LOCATIONS.find((l) => l.id === (npc.location ?? 'siming'))?.name ?? '司命閣'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+                {filteredNpcs.length === 0 && (
+                  <div style={{ fontSize: 12, color: 'var(--ink-muted)', padding: 12 }}>
+                    目前尚無符合條件的已結識人物。
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* M13–M15：可關閉之角色詳情彈窗（無司命簿窺探、履歷預設收折、贈禮開啟背包選擇器） */}
+      {showNpcDetailModal && selectedNpc && (
+        <div className="modal-backdrop" onClick={() => setShowNpcDetailModal(false)}>
           <div
             className="modal-card"
-            style={{ width: 'min(760px, 95vw)', maxHeight: '85vh', overflowY: 'auto' }}
+            style={{ width: 'min(560px, 94vw)', maxHeight: '85vh', overflowY: 'auto' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-              <h3 style={{ margin: 0 }}>紅線譜總名錄（共 {game.npcs.length} 位三界仙魔）</h3>
-              <button onClick={() => setShowRoster(false)}>關閉 ✕</button>
+              <h3 style={{ margin: 0 }}>{selectedNpc.name}・人物詳情</h3>
+              <button onClick={() => setShowNpcDetailModal(false)}>關閉 ✕</button>
             </div>
-
-            <div style={{ display: 'flex', gap: 8, marginBottom: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>篩選：</span>
+            <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+              <AvatarSvg genes={selectedNpc.avatar} gender={selectedNpc.gender} size={74} />
+              <div style={{ flex: 1, fontSize: 12.5 }}>
+                <div style={{ fontWeight: 700, fontSize: 15 }}>
+                  {selectedNpc.name}（{selectedNpc.sect}・{selectedNpc.title}）
+                </div>
+                <div style={{ color: 'var(--ink-muted)', marginTop: 4 }}>
+                  狀態：{selectedNpc.immortalStatus} ｜ 境界：{selectedNpc.realm.name} {selectedNpc.realm.level} 層
+                </div>
+                <div style={{ marginTop: 6 }}>{selectedNpc.bio}</div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+              <button onClick={() => handleNpcInteract('chat')}>閒聊敘舊（1 精力）</button>
+              <button onClick={() => handleNpcInteract('dual_cultivate')}>月下論道（1 精力）</button>
               <button
-                className={genderFilter === 'all' ? 'btn-jade' : ''}
-                style={{ fontSize: 12, padding: '4px 10px' }}
-                onClick={() => setGenderFilter('all')}
+                onClick={() => {
+                  const firstOwned = GIFT_ITEMS.find((g) => ((game.gifts ?? {})[g.id] ?? 0) > 0);
+                  setSelectedGiftId(firstOwned?.id ?? '');
+                  setShowGiftPickerModal(true);
+                }}
               >
-                全部（{game.npcs.length}）
-              </button>
-              <button
-                className={genderFilter === 'male' ? 'btn-jade' : ''}
-                style={{ fontSize: 12, padding: '4px 10px' }}
-                onClick={() => setGenderFilter('male')}
-              >
-                ♂ 男仙（{game.npcs.filter((n) => n.gender === 'male').length}）
-              </button>
-              <button
-                className={genderFilter === 'female' ? 'btn-jade' : ''}
-                style={{ fontSize: 12, padding: '4px 10px' }}
-                onClick={() => setGenderFilter('female')}
-              >
-                ♀ 女仙（{game.npcs.filter((n) => n.gender === 'female').length}）
+                贈送珍寶
               </button>
             </div>
+            {lastDialogue && <div className="dialogue-box" style={{ marginTop: 10 }}>{lastDialogue}</div>}
+            <div style={{ marginTop: 12, fontSize: 12 }}>
+              <button
+                type="button"
+                onClick={() => setShowNpcHistory((v) => !v)}
+                style={{ background: 'transparent', border: 'none', padding: 0, fontWeight: 700, cursor: 'pointer', color: 'var(--ink)' }}
+              >
+                {showNpcHistory ? '▾' : '▸'} 【個人生平履歷】（點擊{showNpcHistory ? '收合' : '展開'}）
+              </button>
+              {showNpcHistory && (
+                <div style={{ marginTop: 6, maxHeight: 140, overflowY: 'auto', background: '#f3eadb', padding: '6px 10px', borderRadius: 6, lineHeight: 1.65 }}>
+                  {selectedNpc.lifeHistory.map((item, idx) => (
+                    <div key={idx}>• {item}</div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
-            <div className="npc-grid">
-              {visibleNpcs.map((npc) => {
-                const rel = game.player.relations[npc.id];
-                const isSel = selectedNpc?.id === npc.id;
-                return (
-                  <div
-                    key={npc.id}
-                    className={`npc-card ${isSel ? 'selected' : ''}`}
-                    onClick={() => {
-                      setSelectedNpcId(npc.id);
-                      setActiveTab('explore');
-                      setLastDialogue('');
-                      setShowRoster(false);
-                    }}
-                  >
-                    <AvatarSvg genes={npc.avatar} gender={npc.gender} size={54} />
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ fontWeight: 700, fontSize: 14 }}>
-                        {npc.name}{' '}
-                        <span style={{ fontSize: 12, color: npc.gender === 'male' ? '#3a6289' : '#a63434' }}>
-                          {npc.gender === 'male' ? '♂' : '♀'}
+      {/* M16：贈送珍寶背包選擇器（確認始扣物與社交精力，取消不扣） */}
+      {showGiftPickerModal && selectedNpc && (() => {
+        const ownedGifts = GIFT_ITEMS.filter((g) => ((game.gifts ?? {})[g.id] ?? 0) > 0);
+        return (
+          <div className="modal-backdrop" onClick={() => setShowGiftPickerModal(false)}>
+            <div
+              className="modal-card"
+              style={{ width: 'min(420px, 92vw)' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <h3 style={{ margin: 0 }}>贈送珍寶予 {selectedNpc.name}</h3>
+                <button onClick={() => setShowGiftPickerModal(false)}>取消</button>
+              </div>
+              {ownedGifts.length === 0 ? (
+                <div style={{ fontSize: 13, color: 'var(--ink-muted)', padding: '8px 0' }}>
+                  背包目前無可贈送之珍寶，可前往坊市購置。
+                </div>
+              ) : (
+                <>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 12 }}>
+                    {ownedGifts.map((g) => (
+                      <label
+                        key={g.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 8,
+                          padding: 8,
+                          border: '1px solid var(--border)',
+                          borderRadius: 6,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <input
+                          type="radio"
+                          name="giftPicker"
+                          checked={selectedGiftId === g.id}
+                          onChange={() => setSelectedGiftId(g.id)}
+                        />
+                        <span>
+                          <strong>{g.name}</strong>（背包餘 {(game.gifts ?? {})[g.id]}）— {g.desc}
                         </span>
-                      </div>
-                      <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-                        {npc.sect}・{npc.title}
-                      </div>
-                      <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: 2 }}>
-                        <span className="tag tag-red">{rel?.label ?? '陌生'} {rel?.affection ?? 0}</span>
-                        <span className="tag">
-                          📍{LOCATIONS.find((l) => l.id === (npc.location ?? 'siming'))?.name ?? '司命閣'}
-                        </span>
-                      </div>
-                    </div>
+                      </label>
+                    ))}
                   </div>
-                );
-              })}
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                    <button onClick={() => setShowGiftPickerModal(false)}>取消</button>
+                    <button
+                      className="btn-primary"
+                      disabled={!selectedGiftId}
+                      onClick={() => {
+                        const energyRes = consumeSocialEnergy(game, 1);
+                        if (!energyRes.ok) {
+                          alert(energyRes.message ?? '社交精力不足！');
+                          return;
+                        }
+                        handleGiveGiftToNpc(selectedGiftId);
+                        setShowGiftPickerModal(false);
+                      }}
+                    >
+                      確認贈送（消耗 1 精力）
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* M17：左側「背包」彈窗 */}
+      {showBagModal && (
+        <div className="modal-backdrop" onClick={() => setShowBagModal(false)}>
+          <div
+            className="modal-card"
+            style={{ width: 'min(480px, 92vw)', maxHeight: '80vh', overflowY: 'auto' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <h3 style={{ margin: 0 }}>我的背包（仙晶：{game.spiritStones}）</h3>
+              <button onClick={() => setShowBagModal(false)}>關閉 ✕</button>
+            </div>
+            <div style={{ fontSize: 13, lineHeight: 1.8 }}>
+              <div><strong>可贈珍寶：</strong></div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+                {GIFT_ITEMS.filter((g) => ((game.gifts ?? {})[g.id] ?? 0) > 0).map((g) => (
+                  <span key={g.id} className="tag">{g.name} × {(game.gifts ?? {})[g.id]}</span>
+                ))}
+                {GIFT_ITEMS.every((g) => ((game.gifts ?? {})[g.id] ?? 0) === 0) && (
+                  <span style={{ color: 'var(--ink-muted)' }}>暫無珍寶</span>
+                )}
+              </div>
+              <div><strong>丹藥：</strong></div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+                {PILL_RECIPES.filter((p) => (game.pills[p.id] ?? 0) > 0).map((p) => (
+                  <span key={p.id} className="tag tag-jade">{p.name} × {game.pills[p.id]}</span>
+                ))}
+                {PILL_RECIPES.every((p) => (game.pills[p.id] ?? 0) === 0) && (
+                  <span style={{ color: 'var(--ink-muted)' }}>暫無丹藥</span>
+                )}
+              </div>
+              <div><strong>靈草：</strong></div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {HERBS.filter((h) => (game.herbs[h.id] ?? 0) > 0).map((h) => (
+                  <span key={h.id} className="tag">{h.name} × {game.herbs[h.id]}</span>
+                ))}
+              </div>
             </div>
           </div>
         </div>
