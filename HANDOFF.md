@@ -1,5 +1,21 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / 製作人（Phase 4 完整十階逐級升遷鏈與 NPC 官職聯動）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `feature/phase4-full-promotion`（基於已獲 `[CODEX-QA]` PASS 之 `fix/playable-ux-integration` `cb96d2a`，未改動該分支、未合併 `main`）。
+- **完成任務（補齊 `[CODEX-QA]` `#issuecomment-7761859114` 靜態範圍提醒之完整逐級升遷鏈）**：
+  1. **九部門十階完整編制**（`src/engine/phase4Offices.ts`）：補齊 `無品→九品→八品→七品→六品→五品→四品→三品→二品→一品` 職位槽位（保留 `_clerk`/`_junior`/`_chief` 舊 ID 100% 相容）；基層無品～六品不限編制，五品～二品限額、一品主官固定唯一職缺；新增 `ensureDepartmentPositions` 自動補齊舊檔缺少的中階槽位且不覆蓋在位者。
+  2. **完整逐級考核與平調不跳階**（`src/engine/phase4Offices.ts`、`src/App.tsx`、`src/components/Phase4OfficePanel.tsx`）：`evaluateMonthlyPromotion` 支援從無品一路逐階考核至一品（五品以上標記 `isMajor` 高階要職升遷）；新增 `transferDepartment` 支援各品階跨部門平調不跳階並保留九專精。
+  3. **NPC 預先任職與月度考評八卦聯動**（`src/engine/phase4Offices.ts`、`src/engine/simulation.ts`）：新增 `seedInitialNpcOffices`（新局預先存在核心 NPC 官職）與 `stepNpcOfficesMonth`（核心與關注 NPC 依同規則月度考核晉升，寫入 `world.events` 與 `天庭公報` 情報）。
+- **變更檔案**：`src/engine/phase4Offices.ts`、`src/engine/phase4Offices.test.ts`、`src/engine/simulation.ts`、`src/engine/saveManager.ts`、`src/App.tsx`、`src/components/Phase4OfficePanel.tsx`、`TASKS.md`、`HANDOFF.md`。
+- **測試指令及實際結果**：
+  - `npx vitest run src`：**通過**（55 files / 383 tests passed，含 `src/engine/phase4Offices.test.ts` 5/5、`src/App.integration.test.tsx` 21/21）。
+  - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
+- **下一步**：接著於獨立分支推進 Phase 5（紅線、姻緣、家庭）；待製作人確認後再行合併 `main`。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / 製作人（可玩性與 UX 架構整合修正）
 - **日期**：2026-12-16
 - **執行者**：Antigravity

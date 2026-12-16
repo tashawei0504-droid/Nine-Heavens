@@ -1,7 +1,12 @@
 import { generateMonthlyMissions, HERBS, PILL_RECIPES } from '../data/worldData';
 import { createPhase2World, stepCelestialMonth } from './phase2Engine';
 import { createEmptyWatchlist } from './phase3Gossip';
-import { createPhase4OfficeSystem, evaluateMonthlyPromotion } from './phase4Offices';
+import {
+  createPhase4OfficeSystem,
+  evaluateMonthlyPromotion,
+  seedInitialNpcOffices,
+  stepNpcOfficesMonth,
+} from './phase4Offices';
 import {
   Character,
   ChronicleCategory,
@@ -118,6 +123,10 @@ export function createInitialGameState(playerName = '雲知微'): GameState {
   ];
   seedInitialRelations(player, npcs);
 
+  const worldV2 = createPhase2World(20261216, { coreCount: 30, generalCount: 70 });
+  const officeSystem = createPhase4OfficeSystem();
+  seedInitialNpcOffices(officeSystem, worldV2);
+
   const state: GameState = {
     year: 1,
     month: 1,
@@ -147,9 +156,9 @@ export function createInitialGameState(playerName = '雲知微'): GameState {
     missions: generateMonthlyMissions(1, 1),
     chronicle: [],
     pendingEvent: null,
-    worldV2: createPhase2World(20261216, { coreCount: 30, generalCount: 70 }),
+    worldV2,
     watchlist: createEmptyWatchlist(),
-    officeSystem: createPhase4OfficeSystem(),
+    officeSystem,
     onboardingDone: false,
     pendingPromotion: null,
     aiSettings: {
@@ -318,10 +327,12 @@ export function advanceMonth(prev: GameState): GameState {
   }
   stepCelestialMonth(next.worldV2);
 
-  // 月度官職考核（達標產生升遷任命提案，不跳級）
+  // 月度官職考核（NPC 同規則考核＋天庭公報八卦；玩家達標產生升遷任命提案，不跳級）
   if (!next.officeSystem) {
     next.officeSystem = createPhase4OfficeSystem();
+    seedInitialNpcOffices(next.officeSystem, next.worldV2);
   }
+  stepNpcOfficesMonth(next.officeSystem, next.worldV2);
   if (!next.pendingPromotion) {
     const proposal = evaluateMonthlyPromotion(next.officeSystem, 'life_player');
     if (proposal) {

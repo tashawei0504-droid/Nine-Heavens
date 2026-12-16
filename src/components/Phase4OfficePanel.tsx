@@ -103,7 +103,7 @@ export const Phase4OfficePanel: React.FC<Phase4OfficePanelProps> = ({
           }}
         >
           <div style={{ fontWeight: 700, color: 'var(--jade)', fontSize: 14 }}>
-            📜 仙官考評升遷提案：{career.rank} → {pendingPromotion.rank}
+            📜 {pendingPromotion.isMajor ? '高階要職升遷提案' : '仙官考評升遷提案'}：{pendingPromotion.fromRank ?? career.rank} → {pendingPromotion.rank}
           </div>
           <div style={{ fontSize: 12.5, marginTop: 4, color: 'var(--ink)' }}>
             擬任職位：【{pendingPromotion.title}】 — {pendingPromotion.reason}

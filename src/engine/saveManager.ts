@@ -2,7 +2,7 @@ import { PILL_RECIPES } from '../data/worldData';
 import { Character, GameState } from '../types/game';
 import { createPhase2World } from './phase2Engine';
 import { createEmptyWatchlist } from './phase3Gossip';
-import { createPhase4OfficeSystem } from './phase4Offices';
+import { createPhase4OfficeSystem, ensureDepartmentPositions } from './phase4Offices';
 
 export const STORAGE_KEY = 'jiuchongtian_simingbu_save_v2';
 export const CORRUPTED_BACKUP_KEY = 'jiuchongtian_simingbu_corrupted_backup';
@@ -152,7 +152,7 @@ export function sanitizeGameState(state: GameState): GameState {
     pendingEvent: state.pendingEvent ?? null,
     worldV2,
     watchlist: state.watchlist ?? createEmptyWatchlist(),
-    officeSystem: state.officeSystem ?? createPhase4OfficeSystem(),
+    officeSystem: ensureDepartmentPositions(state.officeSystem ?? createPhase4OfficeSystem()),
     // 舊檔缺少 onboardingDone 時預設為 true，絕不強制重開引導
     onboardingDone: typeof state.onboardingDone === 'boolean' ? state.onboardingDone : true,
     pendingPromotion: state.pendingPromotion ?? null,

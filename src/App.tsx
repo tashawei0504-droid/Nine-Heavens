@@ -17,6 +17,7 @@ import {
   ensureCareerRecord,
   getCareerPermissions,
   resignOffice,
+  transferDepartment,
 } from './engine/phase4Offices';
 import {
   canAutoUploadToCloud,
@@ -623,15 +624,7 @@ export default function App() {
       if (!next.officeSystem) {
         next.officeSystem = createPhase4OfficeSystem();
       }
-      const career = ensureCareerRecord(next.officeSystem, 'life_player');
-      let res: { ok: boolean; error?: string };
-      if (!career.positionId) {
-        res = applyEntryOffice(next.officeSystem, 'life_player', deptId);
-      } else {
-        // 平調不跳階：依現任品階決定對應職位
-        const targetPosId = career.rank === '無品' ? `${deptId}_clerk` : `${deptId}_junior`;
-        res = assignOffice(next.officeSystem, 'life_player', targetPosId);
-      }
+      const res = transferDepartment(next.officeSystem, 'life_player', deptId);
       if (!res.ok) {
         setOfficeNotice(`⚠️ ${res.error}`);
         return prev;
