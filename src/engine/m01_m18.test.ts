@@ -276,13 +276,25 @@ describe('M01–M18 核心試玩修正驗收', () => {
       expect(r1.next.month).toBe(2);
       expect(r1.next.day).toBe(1);
 
-      // 2. 未任職散仙：1 月 30 日無俸祿，不得因單純跨月無俸停下，直推至 30 日上限
+      // 2. 未任職散仙（若無已知人物新八卦）：1 月 1 日平靜推進 30 日上限停止
       const unemployed = createInitialGameState('散仙自動推');
-      unemployed.day = DAYS_PER_MONTH;
+      unemployed.day = 1;
       unemployed.pendingEvent = null;
-      const r2 = autoAdvanceUntilEvent(unemployed, 30);
+      const r2 = autoAdvanceUntilEvent(unemployed, 29);
       expect(r2.stopReason).toBe('max_days_reached');
-      expect(r2.daysAdvanced).toBe(30);
+      expect(r2.daysAdvanced).toBe(29);
+
+      // 3. [CODEX-QA M21 P1] 未任職散仙 1 月 30 日跨月產生已知人物可見八卦時，立即停於 2 月 1 日（不提示領俸）
+      Math.random = () => 0.6;
+      const crossUnemployed = createInitialGameState('散仙跨月吃瓜');
+      crossUnemployed.day = DAYS_PER_MONTH;
+      crossUnemployed.pendingEvent = null;
+      const r3 = autoAdvanceUntilEvent(crossUnemployed, 30);
+      expect(r3.stopReason).toBe('daily_gossip');
+      expect(r3.daysAdvanced).toBe(1);
+      expect(r3.next.month).toBe(2);
+      expect(r3.next.day).toBe(1);
+      expect(r3.message).not.toContain('仙俸');
     } finally {
       Math.random = origRandom;
     }

@@ -845,6 +845,7 @@ export function autoAdvanceUntilEvent(
       cur.officeSystem?.careers?.life_player?.departmentId &&
         cur.officeSystem?.careers?.life_player?.positionId
     );
+    const beforeChronicleIds = new Set(cur.chronicle.map((c) => c.id));
     const adv = advanceDays(cur, 1, { allowInterrupt: true });
     cur = adv.next;
     daysAdvanced += 1;
@@ -868,9 +869,17 @@ export function autoAdvanceUntilEvent(
       };
     }
 
-    // M22：每日依機率產生已知人物日常／八卦，發生即停
+    // M22：每日依機率產生已知人物日常／八卦，並一併比對當日 advanceDays（含月結）新增之已知人物可見八卦
     const emitted = tryEmitDailyGossipOrSlice(cur);
-    if (emitted) {
+    const knownSet = cur.knownLifeIds ? new Set(cur.knownLifeIds) : null;
+    const hasNewVisibleGossip = cur.chronicle.some((entry) => {
+      if (beforeChronicleIds.has(entry.id)) return false;
+      if (entry.category !== '八卦' && entry.category !== '社交') return false;
+      if (!knownSet) return true;
+      if (!entry.involvedIds || entry.involvedIds.length === 0) return true;
+      return entry.involvedIds.some((id) => knownSet.has(id));
+    });
+    if (emitted || hasNewVisibleGossip) {
       return {
         next: cur,
         daysAdvanced,

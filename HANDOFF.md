@@ -1,5 +1,18 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / 製作人（Issue #3 M21 跨月可見八卦停點 P1 修正）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：`fix/m19-m23-gameplay-polish`（回應 `[CODEX-QA]` `#issuecomment-7779321821`，未合併 `main`）。
+- **完成修正**：
+  - `src/engine/simulation.ts`：`autoAdvanceUntilEvent` 逐日推進前先記錄 `beforeChronicleIds`，完成當日 `advanceDays`（含月結）與 `tryEmitDailyGossipOrSlice` 後，一併比對是否新增涉及已認識人物之可見八卦／社交手札；若有立即於當日停下並回報 `daily_gossip`（不提示領俸），同時保留無事件 30 日上限。
+  - `src/engine/m01_m18.test.ts`：新增 `[CODEX-QA M21 P1]` 回歸測試，驗證未任職散仙 1 月 30 日跨月產生已知人物八卦時停於 2 月 1 日且不提示仙俸。
+- **測試與建置結果（僅計根目錄 `src/`，不含 `qa-*`）**：
+  - `npx vitest run --exclude "qa-*/**" src`：**通過（12 files / 79 tests passed）**
+  - `npm run build`：**通過（0 errors）**
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / 製作人（Issue #3 M19–M23 試玩修正與公務 P1）
 - **日期**：2026-12-16
 - **執行者**：Antigravity
