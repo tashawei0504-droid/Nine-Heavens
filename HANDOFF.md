@@ -1,5 +1,21 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / 製作人（Phase 4 九部門、官階與公務系統完成）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `feature/phase4-offices`（基於 `feature/phase3-gossip-watchlist` `4d4f5ce`，未動 `main`）。
+- **完成任務（Phase 4）**：
+  1. 新增 `src/types/phase4.ts`：九部門（`siming` / `yinyuan` / `tianxing` / `nantian` / `danfang` / `yaochi` / `youming` / `tianji` / `xianji`）、九專精、無品至一品官階、職位編制（基層不限編制、高階唯一職缺）與 `CareerRecord`。
+  2. 新增 `src/engine/phase4Offices.ts`：`createPhase4OfficeSystem`、`getCareerPermissions`（未任職零專屬權限；僅太上丹房保留少量仙藥丹道操作）、`assignOffice`（高階唯一職缺與功德政績門檻檢查）、`resignOffice`（釋放職缺並保留九專精）、`completeRoutineDuty`（一鍵完成部門例行公務）。
+  3. 新增 `src/engine/phase4Offices.test.ts`（3 tests）：驗證未任職零權限、高階職缺唯一與辭官釋出、九專精跨部門保留與舊種田不再通用。
+- **變更檔案**：`src/types/phase4.ts`、`src/engine/phase4Offices.ts`、`src/engine/phase4Offices.test.ts`、`TASKS.md`、`HANDOFF.md`。
+- **測試指令及實際結果**：
+  - `npx vitest run src`：**通過**（`phase4` 3/3、`phase3` 4/4、`phase2` 5/5、`phase1` 6/6，全數通過）。
+  - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
+- **下一步**：依 `ROADMAP.md` 可接續 **Phase 5（紅線、姻緣、家庭）**，或由製作人核准將 Phase 1–4 合併至 `main` 並整合主畫面。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / 製作人（Phase 3 八卦、名冊、關注、追蹤完成）
 - **日期**：2026-12-16
 - **執行者**：Antigravity
