@@ -1,5 +1,24 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT（Issue #2 4 項邊界修正已核准並合併至 main）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：經製作人核准後，於 `test/phase0-save-regression` 實作 4 項最小修正並合併推送至 `main`。
+- **完成任務**：
+  1. `src/engine/saveManager.ts`：新增 `isPlainObject` 嚴格拒絕陣列／`null` 等非法 `player` 或 `npcs` 元素；補齊 `unlockedRecipes` 預設丹方遷移；匯出純函式 `shouldAutoAdoptCloudSave` 與 `canAutoUploadToCloud`。
+  2. `src/App.tsx`：以 `hasLocalExistingSave` + `hasLocalUserChanges` 取代第一月年月／紀錄數推斷（防止第一月改名／捏臉被雲端覆寫）；`res.status === 'not_found'` 增加 `localSaveBlocked` 保護；將 `cloudReady` 升級為 `cloudReadyUserId` 綁定帳號 ID 防止跨帳號寫入。
+  3. `src/engine/phase0Regression.test.ts`：更新為驗證上述 4 項修復皆生效。
+- **變更檔案**：`src/engine/saveManager.ts`、`src/App.tsx`、`src/engine/phase0Regression.test.ts`、`TASKS.md`、`HANDOFF.md`。
+- **測試指令及實際結果**：
+  - `npm test`（`vitest run`）：**通過**（3 test files, 16/16 tests passed, 257ms）。
+  - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
+  - **未測項**：Vercel 部署頁（https://nine-heavens.vercel.app/）測試帳號端對端實測。
+- **存檔影響**：完全向下相容 v0 / v1 存檔，並修復 v0 舊檔 `unlockedRecipes` 缺漏問題。
+- **阻礙**：無。
+- **下一步**：待 ChatGPT 覆核 Issue #2 修正結果後，即可依 `ROADMAP.md` 啟動 **Phase 1**（靈魂 ID／人生 ID、六維單向情感、十二維人格與多重客觀關係）。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / 製作人（Issue #2 回歸驗收）
 - **日期**：2026-12-16
 - **執行者**：Antigravity

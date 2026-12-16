@@ -1,9 +1,41 @@
+import { PILL_RECIPES } from '../data/worldData';
 import { Character, GameState } from '../types/game';
 
 export const STORAGE_KEY = 'jiuchongtian_simingbu_save_v2';
 export const CORRUPTED_BACKUP_KEY = 'jiuchongtian_simingbu_corrupted_backup';
 export const PRE_MIGRATION_BACKUP_KEY = 'jiuchongtian_simingbu_pre_migration_backup';
 export const CURRENT_SCHEMA_VERSION = 1;
+
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * 判斷登入後是否可自動以雲端存檔取代本機：
+ * 僅當本機原先無存檔且玩家尚未進行任何操作（包含第一月改名、捏臉等）時才可自動套用。
+ */
+export function shouldAutoAdoptCloudSave(
+  hasLocalExistingSave: boolean,
+  hasLocalUserChanges: boolean
+): boolean {
+  return !hasLocalExistingSave && !hasLocalUserChanges;
+}
+
+/**
+ * 判斷是否允許自動上傳至雲端：
+ * 必須未處於壞檔鎖定、已有登入帳號，且雲端就緒狀態明確綁定於同一帳號 ID。
+ */
+export function canAutoUploadToCloud(params: {
+  localSaveBlocked: boolean;
+  currentUserId: string | null;
+  cloudReadyUserId: string | null;
+}): boolean {
+  return (
+    !params.localSaveBlocked &&
+    params.currentUserId !== null &&
+    params.cloudReadyUserId === params.currentUserId
+  );
+}
 
 export interface SaveEnvelope {
   schemaVersion: number;
@@ -72,6 +104,10 @@ export function sanitizeGameState(state: GameState): GameState {
     wardrobe: state.wardrobe && typeof state.wardrobe === 'object' ? state.wardrobe : {},
     herbs: state.herbs && typeof state.herbs === 'object' ? state.herbs : {},
     pills: state.pills && typeof state.pills === 'object' ? state.pills : {},
+    unlockedRecipes:
+      Array.isArray(state.unlockedRecipes) && state.unlockedRecipes.length > 0
+        ? state.unlockedRecipes
+        : PILL_RECIPES.map((r) => r.id),
     plots: Array.isArray(state.plots) ? state.plots : [],
     missions: Array.isArray(state.missions) ? state.missions : [],
     chronicle: Array.isArray(state.chronicle) ? state.chronicle : [],
@@ -92,18 +128,18 @@ export function sanitizeGameState(state: GameState): GameState {
 export function parseAndMigrateSave(rawInput: string | unknown): ParseSaveResult {
   try {
     const parsed = typeof rawInput === 'string' ? JSON.parse(rawInput) : rawInput;
-    if (!parsed || typeof parsed !== 'object') {
+    if (!isPlainObject(parsed)) {
       return { ok: false, error: '存檔格式無效（非物件）。' };
     }
 
-    const record = parsed as Record<string, unknown>;
+    const record = parsed;
     let sourceVersion = 0;
     let rawState: Record<string, unknown>;
     let savedAt = new Date().toISOString();
 
-    if (typeof record.schemaVersion === 'number' && record.state && typeof record.state === 'object') {
+    if (typeof record.schemaVersion === 'number' && isPlainObject(record.state)) {
       sourceVersion = record.schemaVersion;
-      rawState = record.state as Record<string, unknown>;
+      rawState = record.state;
       if (typeof record.savedAt === 'string') savedAt = record.savedAt;
     } else {
       // v0 舊格式：直接儲存 GameState
@@ -117,7 +153,11 @@ export function parseAndMigrateSave(rawInput: string | unknown): ParseSaveResult
       };
     }
 
-    if (!rawState.player || typeof rawState.player !== 'object' || !Array.isArray(rawState.npcs)) {
+    if (
+      !isPlainObject(rawState.player) ||
+      !Array.isArray(rawState.npcs) ||
+      rawState.npcs.some((n) => !isPlainObject(n))
+    ) {
       return { ok: false, error: '存檔缺少必要角色資料（player 或 npcs 損毀）。' };
     }
 

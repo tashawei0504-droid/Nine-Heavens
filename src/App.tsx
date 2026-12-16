@@ -5,12 +5,14 @@ import { COSMETIC_ITEMS, GIFT_ITEMS, HERBS, LOCATIONS, PILL_RECIPES } from './da
 import { generateAvatar, randInt } from './engine/generator';
 import { generateNpcDialogue } from './engine/narrativeProvider';
 import {
+  canAutoUploadToCloud,
   CORRUPTED_BACKUP_KEY,
   createSaveEnvelope,
   getSaveSummary,
   loadLocalSave,
   parseAndMigrateSave,
   persistLocalSave,
+  shouldAutoAdoptCloudSave,
 } from './engine/saveManager';
 import {
   addChronicle,
@@ -52,9 +54,9 @@ export default function App() {
   const [lastDialogue, setLastDialogue] = useState<string>('');
   const [logFilter, setLogFilter] = useState<'全部' | ChronicleCategory>('全部');
 
-  // Supabase 雲端帳號與同步狀態（含 P0-1 競態保護與衝突解決）
+  // Supabase 雲端帳號與同步狀態（含 P0-1 競態保護、帳號綁定與衝突解決）
   const [user, setUser] = useState<User | null>(null);
-  const [cloudReady, setCloudReady] = useState<boolean>(false);
+  const [cloudReadyUserId, setCloudReadyUserId] = useState<string | null>(null);
   const [cloudConflict, setCloudConflict] = useState<{
     cloudState: GameState;
     cloudUpdatedAt?: string;
@@ -68,6 +70,9 @@ export default function App() {
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const [syncErrorMsg, setSyncErrorMsg] = useState<string>('');
   const skipNextCloudPush = useRef(false);
+  const hasLocalExistingSave = useRef(initialLoad.current.status === 'ok');
+  const hasLocalUserChanges = useRef(false);
+  const isFirstRender = useRef(true);
 
   // 監聽 Supabase 登入狀態
   useEffect(() => {
@@ -86,33 +91,39 @@ export default function App() {
   // 登入後先讀取雲端存檔並處理衝突，完成前絕對禁止自動上傳（P0-1 & P0-2）
   useEffect(() => {
     if (!user) {
-      setCloudReady(false);
+      setCloudReadyUserId(null);
       setCloudConflict(null);
       setSyncStatus('idle');
       setSyncErrorMsg('');
       return;
     }
+    const targetUserId = user.id;
     let active = true;
-    setCloudReady(false);
+    setCloudReadyUserId(null);
     setSyncStatus('syncing');
     setSyncErrorMsg('');
 
     (async () => {
-      const res = await loadCloudSave(user.id);
+      const res = await loadCloudSave(targetUserId);
       if (!active) return;
 
       if (res.status === 'error') {
-        // 讀取失敗絕不覆寫雲端，保持 cloudReady = false
+        // 讀取失敗絕不覆寫雲端，保持 cloudReadyUserId = null
         setSyncStatus('error');
         setSyncErrorMsg(res.error);
         return;
       }
 
       if (res.status === 'not_found') {
-        const up = await upsertCloudSave(user.id, game);
+        // 壞檔鎖定期間禁止將空白新局上傳覆寫雲端
+        if (localSaveBlocked) {
+          setSyncStatus('idle');
+          return;
+        }
+        const up = await upsertCloudSave(targetUserId, game);
         if (!active) return;
         if (up.ok) {
-          setCloudReady(true);
+          setCloudReadyUserId(targetUserId);
           setSyncStatus('synced');
         } else {
           setSyncStatus('error');
@@ -123,17 +134,19 @@ export default function App() {
 
       if (res.status === 'found') {
         const cloudState = res.envelope.state;
-        const localIsFresh =
-          game.year === 1 && game.month === 1 && game.chronicle.length <= 1;
+        const canAutoAdopt = shouldAutoAdoptCloudSave(
+          hasLocalExistingSave.current,
+          hasLocalUserChanges.current
+        );
 
-        if (localIsFresh) {
+        if (canAutoAdopt && !localSaveBlocked) {
           skipNextCloudPush.current = true;
           setGame(cloudState);
           setSelectedNpcId(cloudState.npcs[0]?.id ?? null);
-          setCloudReady(true);
+          setCloudReadyUserId(targetUserId);
           setSyncStatus('synced');
         } else {
-          // 本機與雲端皆有進度：交由玩家選擇，絕不靜默覆寫
+          // 本機已有存檔、壞檔鎖定或已有操作（含第一月改名／捏臉）：交由玩家選擇，絕不靜默覆寫
           setCloudConflict({ cloudState, cloudUpdatedAt: res.updatedAt });
           setSyncStatus('idle');
         }
@@ -143,42 +156,64 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [user?.id]);
+  }, [user?.id, localSaveBlocked]);
 
-  // 本機存檔（壞檔鎖定時不覆寫）+ 雲端就緒後自動防抖同步
+  // 本機存檔（壞檔鎖定時不覆寫）+ 雲端帳號綁定就緒後自動防抖同步
   useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+    } else if (!skipNextCloudPush.current) {
+      hasLocalUserChanges.current = true;
+    }
+
     if (!localSaveBlocked) {
       persistLocalSave(game);
     }
-    if (!user || !cloudReady) return;
+
+    const currentUserId = user?.id ?? null;
+    if (
+      !canAutoUploadToCloud({
+        localSaveBlocked,
+        currentUserId,
+        cloudReadyUserId,
+      })
+    ) {
+      return;
+    }
+
     if (skipNextCloudPush.current) {
       skipNextCloudPush.current = false;
       return;
     }
+
     setSyncStatus('syncing');
+    const targetUserId = currentUserId!;
     const timer = setTimeout(async () => {
-      const up = await upsertCloudSave(user.id, game);
+      const up = await upsertCloudSave(targetUserId, game);
       setSyncStatus(up.ok ? 'synced' : 'error');
       if (!up.ok && up.error) setSyncErrorMsg(up.error);
     }, 1000);
     return () => clearTimeout(timer);
-  }, [game, user?.id, cloudReady, localSaveBlocked]);
+  }, [game, user?.id, cloudReadyUserId, localSaveBlocked]);
 
   const handleResolveConflict = async (choice: 'use_cloud' | 'use_local') => {
     if (!cloudConflict || !user) return;
+    const targetUserId = user.id;
     if (choice === 'use_cloud') {
       skipNextCloudPush.current = true;
+      setLocalSaveBlocked(false);
+      setCorruptedWarning(null);
       setGame(cloudConflict.cloudState);
       setSelectedNpcId(cloudConflict.cloudState.npcs[0]?.id ?? null);
       setCloudConflict(null);
-      setCloudReady(true);
+      setCloudReadyUserId(targetUserId);
       setSyncStatus('synced');
     } else {
       setSyncStatus('syncing');
-      const up = await upsertCloudSave(user.id, game);
+      const up = await upsertCloudSave(targetUserId, game);
       setCloudConflict(null);
       if (up.ok) {
-        setCloudReady(true);
+        setCloudReadyUserId(targetUserId);
         setSyncStatus('synced');
       } else {
         setSyncStatus('error');
