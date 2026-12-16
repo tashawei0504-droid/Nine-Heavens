@@ -1,5 +1,21 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / 製作人（Phase 3 八卦、名冊、關注、追蹤完成）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `feature/phase3-gossip-watchlist`（基於 `feature/phase2-simulation` `07b4c10`，未動 `main`）。
+- **完成任務（Phase 3）**：
+  1. 新增 `src/engine/phase3Gossip.ts`：實作統一權限檢查 `canViewVisibility`（嚴格於查詢層隱藏未解鎖秘密情報與秘密關係）、`queryVisibleIntels`（支援管道／收藏／關注人物與 CP／關鍵字篩選）、`queryVisibleRelationships`、`queryRoster`（Q23 四分頁：`all` 關注置頂、`watched`、`romance` 雙人卡、`tribulation` 歷劫卡）、`toggleWatchLife`、`toggleWatchPair`（不影響 RNG 與情感機率）、`toggleFavoriteIntel`。
+  2. 新增 `src/components/Phase3GossipPanel.tsx`：首個可遊玩的 Phase 3 吃瓜面板元件（推進月／季、收藏八卦、只看關注、名冊四分頁與 CP 追蹤）。
+  3. 新增 `src/engine/phase3Gossip.test.ts`（4 tests）：驗證資訊權限隔離、關注置頂與四分頁、CP 關注不影響機率與 RNG、八卦收藏篩選。
+- **變更檔案**：`src/engine/phase3Gossip.ts`、`src/components/Phase3GossipPanel.tsx`、`src/engine/phase3Gossip.test.ts`、`TASKS.md`、`HANDOFF.md`。
+- **測試指令及實際結果**：
+  - `npx vitest run src`：**通過**（`phase3Gossip.test.ts` 4/4、`phase2Engine.test.ts` 5/5、`phase1Model.test.ts` 6/6，全數通過）。
+  - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
+- **下一步**：待製作人與 ChatGPT 審查 Phase 1–3 獨立分支，確認合併至 `main` 並整合 `Phase3GossipPanel` 至主畫面入口後，即可展開 Phase 4（九部門、官階、公務）。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / 製作人（Phase 2 NPC 自主與本地事件引擎完成）
 - **日期**：2026-12-16
 - **執行者**：Antigravity
