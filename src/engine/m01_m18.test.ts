@@ -239,6 +239,21 @@ describe('M01–M18 核心試玩修正驗收', () => {
       expect(res.next.pendingEvent).not.toBeNull();
       expect(res.remainingDays).toBe(14);
       expect(res.next.pendingAction?.remainingDays).toBe(14);
+
+      // [CODEX-QA R3-P1] 續行最後一日遇月結事件（remainingAfterMonth === 0）：清空已完成行動、保留新 pendingEvent
+      const s2 = createInitialGameState('續行末日跨月');
+      s2.year = 1;
+      s2.month = 1;
+      s2.day = 17; // 17 + 14 日 -> 跨入 2 月 1 日，剩餘 0 日
+      s2.pendingEvent = null;
+      s2.pendingAction = { type: 'seclude', label: '仙居閉關', remainingDays: 14 };
+      const res2 = resumePendingAction(s2);
+      expect(res2.resumedDays).toBe(14);
+      expect(res2.interrupted).toBe(false);
+      expect(res2.next.month).toBe(2);
+      expect(res2.next.day).toBe(1);
+      expect(res2.next.pendingEvent).not.toBeNull();
+      expect(res2.next.pendingAction).toBeNull();
     } finally {
       Math.random = origRandom;
     }
