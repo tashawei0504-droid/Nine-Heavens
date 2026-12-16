@@ -1,5 +1,22 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / 製作人（Phase 2 NPC 自主與本地事件引擎完成）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `feature/phase2-simulation`（基於 `feature/phase1-model` `495f9c8`，未動 `main`）。
+- **完成任務（Phase 2）**：
+  1. 新增 `src/engine/rng.ts`：可序列化、可重現 Mulberry32 `SeededRng`（同 seed 批次推進等同逐月結算）。
+  2. 新增 `src/types/phase2.ts`：分層人口（`core` / `general` / `background`）、NPC 十類目標、`WorldEvent`（真相事件）與 `IntelRecord`（十管道情報、可信度、熱度、知情範圍，真相與情報分離）。
+  3. 新增 `src/engine/phase2Engine.ts`：`createPhase2World`（支援 30+70 人口基準）、`promoteToWatched`（關注升層不改情感機率）、`stepCelestialMonth`（天界一月＝人間一年，無玩家行動仍自主觸發結交／情愫／結怨衝突，含前置條件與冷卻）、`advanceMonths` 批次推進。
+  4. 新增 `src/engine/phase2Engine.test.ts`（5 tests）：驗證同 seed 可重現性、批次等同逐月、無玩家行動自主發展、冷卻有效、關注升層、100 人 12 個月效能基準（全檔 20ms）。
+- **變更檔案**：`src/engine/rng.ts`、`src/types/phase2.ts`、`src/engine/phase2Engine.ts`、`src/engine/phase2Engine.test.ts`、`TASKS.md`、`HANDOFF.md`。
+- **測試指令及實際結果**：
+  - `npx vitest run src`：**通過**（`src/engine/phase2Engine.test.ts` 5/5、`src/engine/phase1Model.test.ts` 6/6，全數通過）。
+  - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
+- **下一步**：待 ChatGPT 審查 Phase 1 / Phase 2 模型與引擎後，依 `ROADMAP.md` 進入 **Phase 3（八卦、名冊、關注、追蹤——首個可遊玩的吃瓜版本）**。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / 製作人（Phase 0 獲 PASS 列合併候選；Phase 1 模型分支完成）
 - **日期**：2026-12-16
 - **執行者**：Antigravity

@@ -9,4 +9,5 @@
 - [ ] Phase 0 殘餘線上人工驗證：於部署網站 https://nine-heavens.vercel.app/ 以測試帳號實測雲端衝突選擇與重新整理流程。
 - [x] Phase 0（Issue #2 單人 MVP 限縮覆核 PASS）：`fix/phase0-save-security-r2`（`cb058e8`）已獲 `[CODEX-QA]` PASS，列為 Phase 0 合併候選，待製作人確認合併至 `main`。
 - [x] Phase 1（資料模型基礎）：於獨立分支 `feature/phase1-model` 建立靈魂 ID／人生 ID、六維單向情感、十二維人格、多重客觀關係、外觀介面 `AvatarRef` 與既有 `Character` 相容橋接（`src/types/phase1.ts`、`src/engine/phase1Model.ts`、`src/engine/phase1Model.test.ts`），單元測試 6/6 與 `npm run build` 通過；不碰 Phase 0 存檔核心。
+- [x] Phase 2（NPC 自主、分層人口、本地事件引擎）：於獨立分支 `feature/phase2-simulation` 建立可重現 `SeededRng`、分層人口（30 core + 70 general）、關注升層、NPC 自主決策、事件冷卻與真相／情報分離（`src/engine/rng.ts`、`src/types/phase2.ts`、`src/engine/phase2Engine.ts`、`src/engine/phase2Engine.test.ts`），5/5 測試（含 100 人 12 月基準）與 `npm run build` 通過。
 - [ ] 後續階段依 ROADMAP.md，不同 AI 不得同時修改同一核心檔案而不協調。
