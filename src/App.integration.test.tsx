@@ -341,4 +341,107 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     expect(container.textContent).toContain('QA_L');
     expect(container.textContent).not.toContain('QA_A');
   });
+
+  it('[R3-P0-1] 首次建檔延遲期間改名並切換至空帳號 B，禁止將 A 的修改自動寫入 B', async () => {
+    const firstDeferred: { resolve?: (v: { ok: boolean }) => void } = {};
+    const calls: Array<[string, string]> = [];
+
+    loadCloudSaveMock.mockResolvedValueOnce({ status: 'not_found' });
+    upsertCloudSaveMock.mockImplementationOnce((uid: string, st: { player: { name: string } }) => {
+      calls.push([uid, st.player.name]);
+      return new Promise((resolve) => {
+        firstDeferred.resolve = resolve;
+      });
+    });
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await act(async () => {
+      emitAuth({ id: 'user-A', email: 'a@test.com' });
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0]).toBe('user-A');
+
+    // A 首次上傳延遲中，改名 QA_A_EDIT 後登出並登入同樣無列的 B
+    const customizeBtn = findButtonByText(container, '更名 / 捏臉');
+    await act(async () => {
+      customizeBtn!.click();
+    });
+    const nameInput = container.querySelector('input[maxlength="10"]') as HTMLInputElement;
+    const setNativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setNativeValue.call(nameInput, 'QA_A_EDIT');
+      nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    await act(async () => {
+      emitAuth(null);
+    });
+    loadCloudSaveMock.mockResolvedValueOnce({ status: 'not_found' });
+    await act(async () => {
+      emitAuth({ id: 'user-B', email: 'b@test.com' });
+    });
+
+    // 放行 A 的延遲請求 -> 確認絕沒有對 user-B 送出第二筆 upsert
+    await act(async () => {
+      firstDeferred.resolve!({ ok: true });
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('[R3-P0-2] 排隊覆寫必須等待真實結果：A 延遲寫入時切 B 選保留本機且 B 失敗，不提前寫歸屬並保留衝突重試', async () => {
+    const localState = createInitialGameState('QA_L');
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(createSaveEnvelope(localState, null)));
+
+    const cloudA = createInitialGameState('QA_A');
+    const cloudB = createInitialGameState('QA_B');
+    const deferredA: { resolve?: (v: { ok: boolean }) => void } = {};
+
+    loadCloudSaveMock.mockResolvedValueOnce({
+      status: 'found',
+      envelope: createSaveEnvelope(cloudA, 'user-A'),
+    });
+    upsertCloudSaveMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          deferredA.resolve = resolve;
+        })
+    );
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await act(async () => {
+      emitAuth({ id: 'user-A', email: 'a@test.com' });
+    });
+    const keepLocalA = findButtonByText(container, '保留本機並覆寫雲端');
+    await act(async () => {
+      keepLocalA!.click();
+    });
+
+    // A 寫入尚在延遲中，切 B 並收到 B 衝突，點保留本機（讓 B 回失敗）
+    loadCloudSaveMock.mockResolvedValueOnce({
+      status: 'found',
+      envelope: createSaveEnvelope(cloudB, 'user-B'),
+    });
+    upsertCloudSaveMock.mockResolvedValueOnce({ ok: false, error: 'B write failed' });
+
+    await act(async () => {
+      emitAuth({ id: 'user-B', email: 'b@test.com' });
+    });
+    const keepLocalB = findButtonByText(container, '保留本機並覆寫雲端');
+    await act(async () => {
+      keepLocalB!.click();
+    });
+
+    // 放行 A -> B 真正執行並失敗 -> 衝突視窗應仍保留且可重試，且本機 ownerUserId 不得被提早改成 user-B
+    await act(async () => {
+      deferredA.resolve!({ ok: true });
+    });
+
+    expect(container.textContent).toContain('偵測到本機與雲端存檔差異');
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    expect(saved.ownerUserId).not.toBe('user-B');
+  });
 });

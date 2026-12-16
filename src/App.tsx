@@ -85,66 +85,83 @@ export default function App() {
   const worldOwnerUserIdRef = useRef<string | null>(
     initialLoad.current.status === 'ok' ? initialLoad.current.ownerUserId : null
   );
+  const pendingOwnerUserIdRef = useRef<string | null>(null);
   const authSessionSeqRef = useRef(0);
 
-  // 序列化雲端寫入佇列（single-flight + 合併最新快照，杜絕延遲寫入逆序覆蓋）
+  // 序列化雲端寫入佇列（single-flight + 真實等待每筆結果，取消或被取代絕不回 ok: true）
+  type WriteResult = { ok: boolean; error?: string; cancelled?: boolean };
+  type WriteJob = {
+    userId: string;
+    state: GameState;
+    sessionSeq: number;
+    resolve: (res: WriteResult) => void;
+  };
   const writeStateRef = useRef<{
     inFlight: boolean;
-    pending: { userId: string; state: GameState; sessionSeq: number } | null;
+    pending: WriteJob | null;
   }>({ inFlight: false, pending: null });
+
+  const cancelPendingWrite = () => {
+    const queue = writeStateRef.current;
+    if (queue.pending) {
+      const dropped = queue.pending;
+      queue.pending = null;
+      dropped.resolve({ ok: false, cancelled: true, error: '已由新操作取代或取消' });
+    }
+  };
 
   const enqueueCloudWrite = (
     targetUserId: string,
     snapshot: GameState,
     sessionSeq: number
-  ): Promise<{ ok: boolean; error?: string; skipped?: boolean }> => {
+  ): Promise<WriteResult> => {
     const queue = writeStateRef.current;
-    if (queue.inFlight) {
-      queue.pending = { userId: targetUserId, state: snapshot, sessionSeq };
-      return Promise.resolve({ ok: true, skipped: true });
-    }
-
-    const runLoop = async (initial: {
-      userId: string;
-      state: GameState;
-      sessionSeq: number;
-    }): Promise<{ ok: boolean; error?: string }> => {
-      queue.inFlight = true;
-      let current: { userId: string; state: GameState; sessionSeq: number } | null = initial;
-      let lastResult: { ok: boolean; error?: string } = { ok: true };
-
-      while (current) {
-        const job = current;
-        current = null;
-        if (authSessionSeqRef.current !== job.sessionSeq) {
-          break;
-        }
-        setSyncStatus('syncing');
-        const res = await upsertCloudSave(job.userId, job.state);
-        lastResult = res;
-        if (authSessionSeqRef.current === job.sessionSeq) {
-          if (res.ok) {
-            setSyncStatus('synced');
-            setSyncErrorMsg('');
-          } else {
-            setSyncStatus('error');
-            setSyncErrorMsg(res.error ?? '上傳失敗');
-          }
-        }
+    return new Promise<WriteResult>((resolve) => {
+      const newJob: WriteJob = { userId: targetUserId, state: snapshot, sessionSeq, resolve };
+      if (queue.inFlight) {
         if (queue.pending) {
-          const nextJob = queue.pending;
-          queue.pending = null;
-          if (authSessionSeqRef.current === nextJob.sessionSeq) {
+          queue.pending.resolve({ ok: false, cancelled: true, error: '已由較新快照取代' });
+        }
+        queue.pending = newJob;
+        return;
+      }
+
+      const runLoop = async (initial: WriteJob) => {
+        queue.inFlight = true;
+        let current: WriteJob | null = initial;
+
+        while (current) {
+          const job = current;
+          current = null;
+          if (authSessionSeqRef.current !== job.sessionSeq) {
+            job.resolve({ ok: false, cancelled: true, error: '登入階段已切換' });
+          } else {
+            setSyncStatus('syncing');
+            const res = await upsertCloudSave(job.userId, job.state);
+            if (authSessionSeqRef.current === job.sessionSeq) {
+              if (res.ok) {
+                setSyncStatus('synced');
+                setSyncErrorMsg('');
+              } else {
+                setSyncStatus('error');
+                setSyncErrorMsg(res.error ?? '上傳失敗');
+              }
+            }
+            job.resolve(res);
+          }
+
+          if (queue.pending) {
+            const nextJob = queue.pending;
+            queue.pending = null;
             current = nextJob;
           }
         }
-      }
 
-      queue.inFlight = false;
-      return lastResult;
-    };
+        queue.inFlight = false;
+      };
 
-    return runLoop({ userId: targetUserId, state: snapshot, sessionSeq });
+      void runLoop(newJob);
+    });
   };
 
   // 監聽 Supabase 登入狀態
@@ -165,7 +182,7 @@ export default function App() {
   useEffect(() => {
     authSessionSeqRef.current += 1;
     const sessionSeq = authSessionSeqRef.current;
-    writeStateRef.current.pending = null;
+    cancelPendingWrite();
 
     // 切換帳號或登出時立即清除舊衝突、解鎖衝突操作鎖與就緒狀態
     conflictResolvingRef.current = false;
@@ -200,21 +217,26 @@ export default function App() {
           setSyncStatus('idle');
           return;
         }
-        // 禁止跨帳號複製：若目前世界屬於其他帳號，或為本機既有檔但歸屬不明，皆暫停自動上傳
+        // 禁止跨帳號複製：若目前世界屬於其他帳號、曾由其他帳號發起建檔、或為本機既有檔但歸屬不明，皆暫停自動上傳
         const isOwnedByOther =
           worldOwnerUserIdRef.current !== null &&
           worldOwnerUserIdRef.current !== targetUserId;
+        const isPendingByOther =
+          pendingOwnerUserIdRef.current !== null &&
+          pendingOwnerUserIdRef.current !== targetUserId;
         const isExistingUnowned =
           hasLocalExistingSave.current && worldOwnerUserIdRef.current === null;
-        if (isOwnedByOther || isExistingUnowned) {
+        if (isOwnedByOther || isPendingByOther || isExistingUnowned) {
           setSyncStatus('error');
           setSyncErrorMsg('偵測到本機存檔屬於其他帳號或歸屬不明，已暫停自動上傳以防止跨帳號覆寫。');
           return;
         }
+        pendingOwnerUserIdRef.current = targetUserId;
         const up = await enqueueCloudWrite(targetUserId, gameRef.current, sessionSeq);
         if (!active || authSessionSeqRef.current !== sessionSeq) return;
         if (up.ok) {
           worldOwnerUserIdRef.current = targetUserId;
+          pendingOwnerUserIdRef.current = null;
           persistLocalSave(gameRef.current, targetUserId);
           setCloudReadyUserId(targetUserId);
           setSyncStatus('synced');

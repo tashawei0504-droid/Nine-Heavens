@@ -6,7 +6,7 @@
 - [x] Phase 0：驗證 Supabase `public.game_saves` RLS 權限（4 條 `authenticated` policy 皆限定 `auth.uid() = user_id`），確認僅使用前端 publishable key。
 - [x] Phase 0：修正 `PHASE0_AUDIT.md` 全部 P0 存檔安全問題（登入讀取／上傳競態鎖定、`loadCloudSave` 錯誤區分、雲端衝突選擇彈窗、本機壞檔原始備份保護、JSON 匯出／匯入、存檔版本號與 v0→v1 遷移、強制淨化 `aiSettings.apiKey` 並依 Q20 移除外部 AI API 入口）。
 - [x] Phase 0（Issue #2 第一輪）：於獨立分支 `test/phase0-save-regression` 完成隔離回歸測試與風險重現報告，並經製作人核准完成 4 項最小邊界修正，合併至 `main`（`2adbc14`）。
-- [x] Phase 0（Issue #2 第二輪 + R2 補測）：經製作人核准安裝 `jsdom`，於獨立分支 `fix/phase0-save-security-r2` 完成全部 10 項 P0/P1 存檔安全修正（含重掛後 `ownerUserId` 持久化防跨帳號上傳、衝突同步鎖定與失敗重試保留）及實際掛載 `<App />` 整合測試（`src/` 4 檔 24/24 tests passed，`npm run build` 0 errors），待覆核與製作人確認後合併 `main`。
+- [x] Phase 0（Issue #2 R2/R3 全數補齊）：於獨立分支 `fix/phase0-save-security-r2` 完成所有 P0/P1 存檔安全修正（含首次建檔延遲期間跨帳號防護 `pendingOwnerUserIdRef`、寫入佇列真實 Promise 等待結果、重掛後 `ownerUserId` 持久化、衝突同步鎖定），`src/` 4 檔 26/26 tests passed、`npm run build` 0 errors，待覆核與製作人確認後合併 `main`。
 - [ ] Phase 0 殘餘線上人工驗證：於部署網站 https://nine-heavens.vercel.app/ 以測試帳號實測雲端衝突選擇與重新整理流程。
 - [ ] Phase 1：依 `ROADMAP.md` 拆小任務，建立人物（靈魂ID／人生ID）、六維單向情感、十二維人格與多重客觀關係基礎結構。
 - [ ] 後續階段依 ROADMAP.md，不同 AI 不得同時修改同一核心檔案而不協調。

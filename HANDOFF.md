@@ -1,5 +1,21 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / Codex-QA（Issue #2 R3 最後 2 項並發 P0 修正）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `fix/phase0-save-security-r2`（回應 `#issuecomment-7757619932`，未合併 `main`，未啟動 Phase 1）。
+- **完成任務**：
+  1. **[R3-P0-1] 首次建檔延遲期間跨帳號自動寫入防護（`src/App.tsx`）**：發起首次建檔前即記錄 `pendingOwnerUserIdRef = targetUserId`；切換帳號遇空雲端列時若 `pendingOwnerUserIdRef !== targetUserId` 立即阻擋自動上傳並保留本機修改。
+  2. **[R3-P0-2] 排隊寫入等待真實結果（`src/App.tsx`）**：改寫 `enqueueCloudWrite` 讓每筆 `WriteJob` 持有獨立 `Promise` 的 `resolve`，排隊中絕不提早回傳 `ok: true`；被取代或取消時明確回 `{ ok: false, cancelled: true }`；僅於真實寫入成功後才寫入 `ownerUserId` 並關閉衝突，失敗則保留衝突視窗供重試。
+  3. 補齊 `src/App.integration.test.tsx` 兩項對應 `jsdom` 整合回歸測試（`[R3-P0-1]`、`[R3-P0-2]`）。
+- **變更檔案**：`src/App.tsx`、`src/App.integration.test.tsx`、`TASKS.md`、`HANDOFF.md`。
+- **測試指令及實際結果**：
+  - `npx vitest run src`：**通過**（專案 `src/` 4 檔 **26/26 tests passed**，含 `src/App.integration.test.tsx` 9/9 tests）。
+  - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
+- **下一步**：待 ChatGPT / Codex-QA 最終覆核通過與製作人核准後合併 `fix/phase0-save-security-r2` 至 `main`。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / Codex-QA（Issue #2 最後 2 項 P0 補齊）
 - **日期**：2026-12-16
 - **執行者**：Antigravity
