@@ -650,8 +650,18 @@ export function advanceDays(
     actionLabel?: string;
     allowInterrupt?: boolean;
     forceInterruptForTest?: boolean;
+    clearPendingAction?: boolean;
   } = {}
 ): { next: GameState; interrupted: boolean; remainingDays: number; monthsCrossed: number } {
+  // P1-2：有待決策事件時嚴格阻擋推進，絕不覆寫或清掉既有 pendingAction
+  if (prev.pendingEvent) {
+    return {
+      next: prev,
+      interrupted: true,
+      remainingDays: prev.pendingAction?.remainingDays ?? 0,
+      monthsCrossed: 0,
+    };
+  }
   if (days <= 0) {
     return { next: prev, interrupted: false, remainingDays: 0, monthsCrossed: 0 };
   }
@@ -672,11 +682,13 @@ export function advanceDays(
     if (cur.day > DAYS_PER_MONTH) {
       const preservedEnergy = cur.socialEnergy;
       const preservedKnown = cur.knownLifeIds ? [...cur.knownLifeIds] : undefined;
+      const preservedPendingAction = cur.pendingAction ? { ...cur.pendingAction } : null;
       cur = advanceMonth(cur);
       cur.day = 1;
       cur.socialEnergy = preservedEnergy;
       cur.maxSocialEnergy = maxEnergy;
       if (preservedKnown) cur.knownLifeIds = preservedKnown;
+      if (preservedPendingAction) cur.pendingAction = preservedPendingAction;
       monthsCrossed += 1;
     }
 
@@ -699,8 +711,51 @@ export function advanceDays(
     }
   }
 
-  cur.pendingAction = null;
+  if (options.clearPendingAction) {
+    cur.pendingAction = null;
+  }
   return { next: cur, interrupted: false, remainingDays: 0, monthsCrossed };
+}
+
+/**
+ * P1-2：事件解決後明確續行被中斷的多日行動
+ */
+export function resumePendingAction(prev: GameState): {
+  next: GameState;
+  resumedDays: number;
+  interrupted: boolean;
+} {
+  if (prev.pendingEvent || !prev.pendingAction || prev.pendingAction.remainingDays <= 0) {
+    return { next: prev, resumedDays: 0, interrupted: false };
+  }
+  const action = prev.pendingAction;
+  const adv = advanceDays(prev, action.remainingDays, {
+    actionType: action.type,
+    actionLabel: action.label,
+    clearPendingAction: true,
+  });
+  const completedDays = action.remainingDays - adv.remainingDays;
+  if (action.type === 'seclude' && completedDays > 0) {
+    const gain = Math.max(1, Math.round(completedDays * 4 * adv.next.player.spiritRoot.bonus));
+    adv.next.player.realm.exp += gain;
+    addChronicle(
+      adv.next,
+      '修煉',
+      '續行仙居閉關',
+      `你續行【${action.label}】${completedDays} 日，修為精進 +${gain}。`
+    );
+  }
+  return { next: adv.next, resumedDays: completedDays, interrupted: adv.interrupted };
+}
+
+/**
+ * P1-2：明確取消被中斷的多日行動
+ */
+export function cancelPendingAction(prev: GameState): GameState {
+  if (!prev.pendingAction) return prev;
+  const next = cloneState(prev);
+  next.pendingAction = null;
+  return next;
 }
 
 export function exploreLocation(prev: GameState, locationId: LocationId): { next: GameState; message: string } {

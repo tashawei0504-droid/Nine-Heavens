@@ -37,18 +37,19 @@ import {
 import {
   addChronicle,
   advanceDays,
-  advanceMonth,
+  cancelPendingAction,
   cloneState,
   computeRelationLabel,
   consumeSocialEnergy,
   createInitialGameState,
   exploreLocation,
   resolvePendingEvent,
+  resumePendingAction,
   syncPlayerOfficeIdentity,
   tryBreakthrough,
 } from './engine/simulation';
 import { loadCloudSave, supabase, upsertCloudSave } from './lib/supabase';
-import { ChronicleCategory, GameState, Gender, LocationId } from './types/game';
+import { ChronicleCategory, DAYS_PER_MONTH, GameState, Gender, LocationId } from './types/game';
 import { DepartmentId, DepartmentMeta } from './types/phase4';
 
 export default function App() {
@@ -774,14 +775,16 @@ export default function App() {
     setGame((prev) => {
       const adv = advanceDays(prev, 15, { actionType: 'seclude', actionLabel: '仙居閉關' });
       const next = adv.next;
-      const gain = Math.round(randInt(45, 70) * next.player.spiritRoot.bonus);
+      const completedDays = 15 - adv.remainingDays;
+      // P1-2：依實際完成天數比例結算修為，中斷時不提前發放完整 15 日獎勵
+      const gain = Math.max(1, Math.round(completedDays * 4 * next.player.spiritRoot.bonus));
       next.player.realm.exp += gain;
       addChronicle(
         next,
         '修煉',
         adv.interrupted ? '閉關中途驚變' : '仙居閉關苦修',
         adv.interrupted
-          ? `你原定閉關十五日，中途因三界變故提前出關（尚餘 ${adv.remainingDays} 日），修為精進 +${gain}。`
+          ? `你原定閉關十五日，中途因三界變故提前出關（已完成 ${completedDays} 日，尚餘 ${adv.remainingDays} 日），修為精進 +${gain}。`
           : `你於仙居閉關十五日潛心悟道，修為大幅精進 +${gain}。`
       );
       return next;
@@ -799,7 +802,15 @@ export default function App() {
 
   const handleNextMonth = () => {
     setLastDialogue('');
-    setGame((prev) => advanceMonth(prev));
+    // P1-1：統一使用 advanceDays 推進至次月 1 日，確保跨月精力恢復、一次月結與「推進 1 日」完全一致
+    setGame((prev) => {
+      const daysToNextMonth = DAYS_PER_MONTH - (prev.day ?? 1) + 1;
+      return advanceDays(prev, daysToNextMonth, {
+        actionType: 'rest',
+        actionLabel: '推進至次月',
+        allowInterrupt: false,
+      }).next;
+    });
   };
 
   const handleNpcInteract = async (
@@ -1038,7 +1049,7 @@ export default function App() {
     });
   };
 
-  // 贈送珍寶給選中的 NPC（含性格偏好暴擊）
+  // 贈送珍寶給選中的 NPC（P1-3：同一次狀態更新扣除社交精力、扣物並推進 1 日，完全移除舊 AP 消耗）
   const handleGiveGiftToNpc = (giftId: string) => {
     if (!selectedNpc) return;
     const item = GIFT_ITEMS.find((g) => g.id === giftId);
@@ -1046,9 +1057,17 @@ export default function App() {
       alert('你身上沒有這件珍寶，請先到九重天坊市購買！');
       return;
     }
+    const energyPreview = consumeSocialEnergy(game, 1);
+    if (!energyPreview.ok) {
+      alert(energyPreview.message ?? '社交精力不足！');
+      return;
+    }
     setGame((prev) => {
-      const next = cloneState(prev);
-      if (!consumeAction(next)) return prev;
+      if (((prev.gifts ?? {})[giftId] ?? 0) <= 0) return prev;
+      const deducted = consumeSocialEnergy(prev, 1);
+      if (!deducted.ok) return prev;
+      const adv = advanceDays(deducted.next, 1, { allowInterrupt: false });
+      const next = adv.next;
       next.gifts = next.gifts ?? {};
       next.gifts[giftId] -= 1;
       const npc = next.npcs.find((n) => n.id === selectedNpc.id);
@@ -1207,6 +1226,42 @@ export default function App() {
           <button onClick={handleResetGame}>重開新局</button>
         </div>
       </header>
+
+      {/* P1-2：中斷多日行動之續行／取消提示條 */}
+      {game.pendingAction && !game.pendingEvent && game.pendingAction.remainingDays > 0 && (
+        <div
+          data-testid="pending-action-banner"
+          style={{
+            marginBottom: 14,
+            padding: '10px 14px',
+            borderRadius: 8,
+            background: '#f3f8f4',
+            border: '1px solid var(--jade)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 10,
+            flexWrap: 'wrap',
+            fontSize: 13,
+          }}
+        >
+          <span>
+            <strong>尚有未完成行動：</strong>
+            【{game.pendingAction.label}】尚餘 {game.pendingAction.remainingDays} 日
+          </span>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              className="btn-jade"
+              onClick={() => setGame((prev) => resumePendingAction(prev).next)}
+            >
+              繼續剩餘行動（{game.pendingAction.remainingDays} 日）
+            </button>
+            <button onClick={() => setGame((prev) => cancelPendingAction(prev))}>
+              取消剩餘行動
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 壞檔保護提示條（P0-3） */}
       {corruptedWarning && (

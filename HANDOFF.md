@@ -1,5 +1,19 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / 製作人（Issue #3 M01–M18 覆核 3 組 P1 修正）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：`fix/m01-m18-core-overhaul`（回應 `[CODEX-QA]` `#issuecomment-7776441273`，未合併 `main`）。
+- **完成 3 組 P1 修正**：
+  1. **P1-1 跨月入口一致（`src/App.tsx`）**：`handleNextMonth` 改用 `advanceDays(prev, DAYS_PER_MONTH - (prev.day ?? 1) + 1)` 推進至次月 1 日，統一精力恢復、一次月結與日數推進邏輯（1 月 30 日精力 2 → 2 月 1 日精力 3）。
+  2. **P1-2 閉關中斷保留與續行／取消（`src/engine/simulation.ts`、`src/App.tsx`）**：`advanceDays` 於存在 `pendingEvent` 時嚴格阻擋推進且不清空 `pendingAction`；一般推進不再無條件清除 `pendingAction`；新增 `resumePendingAction` 與 `cancelPendingAction` 並於主畫面提供明確續行／取消提示條；閉關中斷改依實際完成天數比例結算修為，避免重複發放完整 15 日獎勵。
+  3. **P1-3 贈禮扣社交精力且不扣舊 AP（`src/App.tsx`）**：`handleGiveGiftToNpc` 移除 `consumeAction`，於同一次 `setGame` 中先 `consumeSocialEnergy(prev, 1)` 再 `advanceDays(..., 1)` 與扣禮物，AP 維持原值。
+- **測試與建置結果（僅計專案根目錄 `src/`，不含 `qa-*` 備份）**：
+  - `npx vitest run --exclude "qa-*/**" src`：**通過（12 files / 76 tests passed）**，含 `src/engine/m01_m18.test.ts`（5/5，新增 `[CODEX-QA P1-1/2/3]` 回歸）。
+  - `npm run build`：**通過（0 errors）**。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / 製作人（Issue #3 M01–M18 試玩修正）
 - **日期**：2026-12-16
 - **執行者**：Antigravity

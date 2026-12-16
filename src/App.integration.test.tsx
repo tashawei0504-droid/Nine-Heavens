@@ -1091,9 +1091,15 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     // M01 初期小人口下仍會為所有初期核心 NPC 預先任職
     expect(npcCareerIds.length).toBeGreaterThanOrEqual(4);
 
-    // 結算 6 個月，滿足任期後三界動態應出現 NPC 官職異動天庭公報
+    // 結算 6 個月（若遇突發待決策事件先選擇處置再續行），滿足任期後三界動態應出現 NPC 官職異動天庭公報
     const nextMonthBtn = findButtonByText(container, '結算下月');
     for (let i = 0; i < 6; i += 1) {
+      const modalChoice = container.querySelector('.modal-card button') as HTMLButtonElement | null;
+      if (modalChoice) {
+        await act(async () => {
+          modalChoice.click();
+        });
+      }
       await act(async () => {
         nextMonthBtn!.click();
       });

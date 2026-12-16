@@ -12,9 +12,12 @@ import {
 import { parseAndMigrateSave } from './saveManager';
 import {
   advanceDays,
+  cancelPendingAction,
   consumeSocialEnergy,
   createInitialGameState,
   exploreLocation,
+  resolvePendingEvent,
+  resumePendingAction,
   syncPlayerOfficeIdentity,
 } from './simulation';
 
@@ -155,5 +158,61 @@ describe('M01–M18 核心試玩修正驗收', () => {
     expect(parsed.envelope.state.day).toBe(1);
     expect(parsed.envelope.state.socialEnergy).toBe(DEFAULT_MAX_SOCIAL_ENERGY);
     expect(parsed.envelope.state.knownLifeIds).not.toContain(strangerId);
+  });
+
+  it('[CODEX-QA P1-1/2/3] 跨月統一逐日、待決策阻擋推進與續行/取消、贈禮不扣 AP', () => {
+    // P1-1：1 月 30 日精力 2，推進至次月 1 日得 2 月 1 日、精力 3
+    const s1 = createInitialGameState('跨月一致');
+    s1.day = DAYS_PER_MONTH;
+    s1.socialEnergy = 2;
+    const daysToNext = DAYS_PER_MONTH - (s1.day ?? 1) + 1;
+    const nextMonthRes = advanceDays(s1, daysToNext, { allowInterrupt: false });
+    expect(nextMonthRes.next.month).toBe(2);
+    expect(nextMonthRes.next.day).toBe(1);
+    expect(nextMonthRes.next.socialEnergy).toBe(3);
+
+    // P1-2：15 日閉關首日中斷 -> 有 pendingEvent 時阻擋推進 -> 解決後一般推進不清空 -> 續行或取消
+    const s2 = createInitialGameState('閉關中斷');
+    s2.day = 1;
+    s2.pendingEvent = null;
+    const intr = advanceDays(s2, 15, {
+      actionType: 'seclude',
+      actionLabel: '仙居閉關',
+      forceInterruptForTest: true,
+    });
+    expect(intr.interrupted).toBe(true);
+    expect(intr.next.day).toBe(2);
+    expect(intr.next.pendingAction?.remainingDays).toBe(14);
+
+    // 未決策前再推進 1 日必須被阻擋，維持第 2 日且保留 14 日
+    const blocked = advanceDays(intr.next, 1, { allowInterrupt: false });
+    expect(blocked.next.day).toBe(2);
+    expect(blocked.next.pendingAction?.remainingDays).toBe(14);
+
+    // 解決事件後，一般推進 1 日不無條件清空 pendingAction
+    const resolved = resolvePendingEvent(intr.next, 'watch');
+    expect(resolved.pendingEvent).toBeNull();
+    const stepOne = advanceDays(resolved, 1, { allowInterrupt: false });
+    expect(stepOne.next.day).toBe(3);
+    expect(stepOne.next.pendingAction?.remainingDays).toBe(14);
+
+    // 明確取消可清除 pendingAction；明確續行可推進剩餘天數並清除
+    const cancelled = cancelPendingAction(stepOne.next);
+    expect(cancelled.pendingAction).toBeNull();
+    const resumed = resumePendingAction(resolved);
+    expect(resumed.resumedDays).toBeGreaterThan(0);
+
+    // P1-3：贈禮扣社交精力再推進 1 日，絕不扣舊 AP
+    const s3 = createInitialGameState('贈禮測試');
+    s3.day = 1;
+    s3.socialEnergy = 4;
+    s3.actionPoints = 3;
+    const deducted = consumeSocialEnergy(s3, 1);
+    expect(deducted.ok).toBe(true);
+    expect(deducted.next.socialEnergy).toBe(3);
+    const afterGiftDay = advanceDays(deducted.next, 1, { allowInterrupt: false }).next;
+    expect(afterGiftDay.day).toBe(2);
+    expect(afterGiftDay.socialEnergy).toBe(4);
+    expect(afterGiftDay.actionPoints).toBe(3);
   });
 });
