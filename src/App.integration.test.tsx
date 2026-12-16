@@ -2,7 +2,7 @@
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createSaveEnvelope, STORAGE_KEY } from './engine/saveManager';
+import { createSaveEnvelope, parseAndMigrateSave, STORAGE_KEY } from './engine/saveManager';
 import { createInitialGameState } from './engine/simulation';
 
 type AuthCallback = (event: string, session: { user: { id: string; email: string } } | null) => void;
@@ -443,5 +443,108 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     expect(container.textContent).toContain('偵測到本機與雲端存檔差異');
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
     expect(saved.ownerUserId).not.toBe('user-B');
+  });
+
+  it('[R4-P0-1] 慢讀期間 A 改名後登出切至空帳號 B，禁止將 A 的修改上傳給 B', async () => {
+    vi.useFakeTimers();
+    const deferredLoadA: { resolve?: (v: { status: 'not_found' }) => void } = {};
+    loadCloudSaveMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          deferredLoadA.resolve = resolve;
+        })
+    );
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await act(async () => {
+      emitAuth({ id: 'user-A', email: 'a@test.com' });
+    });
+
+    // A 讀取尚未完成時改名 QA_A_EDIT
+    const customizeBtn = findButtonByText(container, '更名 / 捏臉');
+    await act(async () => {
+      customizeBtn!.click();
+    });
+    const nameInput = container.querySelector('input[maxlength="10"]') as HTMLInputElement;
+    const setNativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setNativeValue.call(nameInput, 'QA_A_EDIT');
+      nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    // A 登出並切至查無列的 B
+    await act(async () => {
+      emitAuth(null);
+    });
+    loadCloudSaveMock.mockResolvedValueOnce({ status: 'not_found' });
+    await act(async () => {
+      emitAuth({ id: 'user-B', email: 'b@test.com' });
+    });
+
+    // 放行 A 的慢讀回應並推進 1100ms
+    await act(async () => {
+      deferredLoadA.resolve!({ status: 'not_found' });
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(1100);
+    });
+
+    expect(upsertCloudSaveMock).not.toHaveBeenCalled();
+  });
+
+  it('[R4-P0-2] 更名清空或純空白不可寫出無效存檔，保留有效進度且重新輸入有效名稱可正常同步', async () => {
+    vi.useFakeTimers();
+    loadCloudSaveMock.mockResolvedValueOnce({ status: 'not_found' });
+    upsertCloudSaveMock.mockResolvedValue({ ok: true });
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await act(async () => {
+      emitAuth({ id: 'user-A', email: 'a@test.com' });
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(1100);
+    });
+    const callsBeforeEmpty = upsertCloudSaveMock.mock.calls.length;
+    expect(callsBeforeEmpty).toBeGreaterThanOrEqual(1);
+
+    const customizeBtn = findButtonByText(container, '更名 / 捏臉');
+    await act(async () => {
+      customizeBtn!.click();
+    });
+    const nameInput = container.querySelector('input[maxlength="10"]') as HTMLInputElement;
+    const setNativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+
+    // 清空姓名與輸入純空白
+    await act(async () => {
+      setNativeValue.call(nameInput, '');
+      nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      setNativeValue.call(nameInput, '   ');
+      nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(1100);
+    });
+
+    // 本機存檔必須仍可被 parseAndMigrateSave 正常讀回，且未送出空白名 upsert
+    const parsedLocal = parseAndMigrateSave(localStorage.getItem(STORAGE_KEY) ?? '');
+    expect(parsedLocal.ok).toBe(true);
+    expect(upsertCloudSaveMock).toHaveBeenCalledTimes(callsBeforeEmpty);
+
+    // 重新輸入有效名稱 -> 正常同步
+    await act(async () => {
+      setNativeValue.call(nameInput, '新仙號');
+      nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(1100);
+    });
+    expect(upsertCloudSaveMock).toHaveBeenCalledTimes(callsBeforeEmpty + 1);
+    expect(upsertCloudSaveMock.mock.calls[callsBeforeEmpty][1].player.name).toBe('新仙號');
   });
 });

@@ -269,8 +269,20 @@ export function loadLocalSave():
   }
 }
 
+export function validateSaveState(state: GameState): { ok: true } | { ok: false; error: string } {
+  if (!isValidCharacterRecord(state.player)) {
+    return { ok: false, error: '主角資料無效（道號不可為空白）。' };
+  }
+  if (!Array.isArray(state.npcs) || state.npcs.some((n) => !isValidCharacterRecord(n))) {
+    return { ok: false, error: 'NPC 名冊資料無效。' };
+  }
+  return { ok: true };
+}
+
 export function persistLocalSave(state: GameState, ownerUserId: string | null = null): boolean {
   try {
+    const check = validateSaveState(state);
+    if (!check.ok) return false;
     const envelope = createSaveEnvelope(state, ownerUserId);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(envelope));
     return true;

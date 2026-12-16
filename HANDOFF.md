@@ -1,5 +1,21 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / Codex-QA（Issue #2 R4 最後 2 項 P0 修正）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `fix/phase0-save-security-r2`（回應 `#issuecomment-7757910922`，未合併 `main`，未啟動 Phase 1）。
+- **完成任務**：
+  1. **[R4-P0-1] 慢讀期間改名切換空帳號防護（`src/App.tsx`）**：於 `[game]` 變更 effect 中，只要已登入玩家首次修改未歸屬世界即刻記錄 `pendingOwnerUserIdRef = user.id`，防止慢讀期間改名後切至空帳號 B 時誤上傳。
+  2. **[R4-P0-2] 姓名暫存輸入與寫入前共用驗證（`src/App.tsx`、`src/engine/saveManager.ts`、`src/lib/supabase.ts`）**：更名輸入改用 `draftPlayerName` 暫存，清空或純空白時不寫入 `game` 並提示；新增 `validateSaveState` 並於 `persistLocalSave` 與 `upsertCloudSave` 寫入前強制校驗，拒絕寫出無法讀回的無效快照。
+  3. 補齊 `src/App.integration.test.tsx` 兩項對應 `jsdom` 回歸測試（`[R4-P0-1]`、`[R4-P0-2]`）。
+- **變更檔案**：`src/engine/saveManager.ts`、`src/lib/supabase.ts`、`src/App.tsx`、`src/App.integration.test.tsx`、`TASKS.md`、`HANDOFF.md`。
+- **測試指令及實際結果**：
+  - `npx vitest run src`：**通過**（專案 `src/` 4 檔 **28/28 tests passed**，含 `src/App.integration.test.tsx` 11/11 tests）。
+  - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
+- **下一步**：待 ChatGPT / Codex-QA 最終覆核通過與製作人核准後合併 `fix/phase0-save-security-r2` 至 `main`。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / Codex-QA（Issue #2 R3 最後 2 項並發 P0 修正）
 - **日期**：2026-12-16
 - **執行者**：Antigravity

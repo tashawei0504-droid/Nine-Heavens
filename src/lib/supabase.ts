@@ -1,5 +1,10 @@
 import { createClient } from '@supabase/supabase-js';
-import { createSaveEnvelope, parseAndMigrateSave, SaveEnvelope } from '../engine/saveManager';
+import {
+  createSaveEnvelope,
+  parseAndMigrateSave,
+  SaveEnvelope,
+  validateSaveState,
+} from '../engine/saveManager';
 import { GameState } from '../types/game';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
@@ -64,7 +69,12 @@ export async function upsertCloudSave(
 ): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) return { ok: false, error: '未設定 Supabase 連線' };
 
-  const envelope = createSaveEnvelope(state);
+  const check = validateSaveState(state);
+  if (!check.ok) {
+    return { ok: false, error: check.error };
+  }
+
+  const envelope = createSaveEnvelope(state, userId);
 
   try {
     const { error } = await supabase.from('game_saves').upsert(

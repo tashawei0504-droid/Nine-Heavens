@@ -47,6 +47,8 @@ export default function App() {
   const [currentLocation, setCurrentLocation] = useState<LocationId>('residence');
   const [showRoster, setShowRoster] = useState<boolean>(false);
   const [showCustomizeModal, setShowCustomizeModal] = useState<boolean>(false);
+  const [draftPlayerName, setDraftPlayerName] = useState<string>(game.player.name);
+  const [nameInputError, setNameInputError] = useState<string>('');
   const [exploreMsg, setExploreMsg] = useState<string>('');
   const [giftTargetNpcId, setGiftTargetNpcId] = useState<string>(game.npcs[0]?.id ?? '');
   const [genderFilter, setGenderFilter] = useState<'all' | Gender>('all');
@@ -283,12 +285,19 @@ export default function App() {
     };
   }, [user?.id]);
 
-  // 僅在 game 本身變動（且非載入雲端）時標記玩家有本機改動，並寫入本機存檔
+  // 僅在 game 本身變動（且非載入雲端）時標記玩家有本機改動，若登入中且世界未歸屬則記錄來源帳號，並寫入本機存檔
   useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
     } else if (!skipNextCloudPush.current) {
       hasLocalUserChanges.current = true;
+      if (
+        user?.id &&
+        worldOwnerUserIdRef.current === null &&
+        pendingOwnerUserIdRef.current === null
+      ) {
+        pendingOwnerUserIdRef.current = user.id;
+      }
     }
 
     if (!localSaveBlocked) {
@@ -963,7 +972,14 @@ export default function App() {
         <section className="panel">
           <h2 className="panel-title">
             <span>仙官名帖</span>
-            <button style={{ fontSize: 11, padding: '3px 8px' }} onClick={() => setShowCustomizeModal(true)}>
+            <button
+              style={{ fontSize: 11, padding: '3px 8px' }}
+              onClick={() => {
+                setDraftPlayerName(game.player.name);
+                setNameInputError('');
+                setShowCustomizeModal(true);
+              }}
+            >
               更名 / 捏臉
             </button>
           </h2>
@@ -1136,7 +1152,13 @@ export default function App() {
                           <button className="btn-jade" onClick={handleCultivate}>
                             洞府靜坐修煉 (-1)
                           </button>
-                          <button onClick={() => setShowCustomizeModal(true)}>
+                          <button
+                            onClick={() => {
+                              setDraftPlayerName(game.player.name);
+                              setNameInputError('');
+                              setShowCustomizeModal(true);
+                            }}
+                          >
                             對鏡梳妝 / 更名
                           </button>
                         </div>
@@ -1760,15 +1782,28 @@ export default function App() {
                 <input
                   className="input-field"
                   maxLength={10}
-                  value={game.player.name}
-                  onChange={(e) =>
+                  value={draftPlayerName}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setDraftPlayerName(val);
+                    const trimmed = val.trim();
+                    if (!trimmed) {
+                      setNameInputError('道號不可為空白，已保留原本有效名稱。');
+                      return;
+                    }
+                    setNameInputError('');
                     setGame((prev) => {
                       const next = cloneState(prev);
-                      next.player.name = e.target.value;
+                      next.player.name = trimmed;
                       return next;
-                    })
-                  }
+                    });
+                  }}
                 />
+                {nameInputError && (
+                  <div style={{ fontSize: 11, color: 'var(--vermilion)', marginBottom: 8 }}>
+                    {nameInputError}
+                  </div>
+                )}
                 <button onClick={handleRerollPlayerAvatar}>隨機重骰整套仙姿</button>
               </div>
             </div>
