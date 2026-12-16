@@ -1,73 +1,50 @@
 import React, { useState } from 'react';
 import {
-  assignOffice,
-  completeRoutineDuty,
-  createPhase4OfficeSystem,
   DEPARTMENTS,
   ensureCareerRecord,
   getCareerPermissions,
-  resignOffice,
+  PromotionProposal,
 } from '../engine/phase4Offices';
-import { DepartmentMeta, Phase4OfficeSystem } from '../types/phase4';
+import { DepartmentId, DepartmentMeta, Phase4OfficeSystem } from '../types/phase4';
 
-interface Phase4OfficePanelProps {
+export interface Phase4OfficePanelProps {
   playerName: string;
+  officeSystem: Phase4OfficeSystem;
+  actionPoints: number;
+  pendingPromotion: PromotionProposal | null;
+  notice?: string;
+  onApplyDepartment: (deptId: DepartmentId) => void;
+  onCompleteDuty: () => void;
+  onResign: () => void;
+  onResolvePromotion: (decision: 'accept' | 'decline' | 'defer') => void;
 }
 
 const PLAYER_LIFE_ID = 'life_player';
 
 /**
- * Phase 4 九部門仙官公務互動面板（支援自由擇業、調職保留九專精、例行公務與唯一主官升遷）
+ * 仙官公務受控面板：預設呈現現任官職、消耗行動點公務與升遷提案；九部門收折於「求職／轉調」子頁
  */
-export const Phase4OfficePanel: React.FC<Phase4OfficePanelProps> = ({ playerName }) => {
-  const [sys, setSys] = useState<Phase4OfficeSystem>(() => createPhase4OfficeSystem());
-  const [notice, setNotice] = useState<string>('');
-
-  const cloneSys = (prev: Phase4OfficeSystem): Phase4OfficeSystem =>
-    JSON.parse(JSON.stringify(prev)) as Phase4OfficeSystem;
-
-  const career = ensureCareerRecord(sys, PLAYER_LIFE_ID);
-  const perms = getCareerPermissions(sys, PLAYER_LIFE_ID);
+export const Phase4OfficePanel: React.FC<Phase4OfficePanelProps> = ({
+  playerName,
+  officeSystem,
+  actionPoints,
+  pendingPromotion,
+  notice,
+  onApplyDepartment,
+  onCompleteDuty,
+  onResign,
+  onResolvePromotion,
+}) => {
+  const career = ensureCareerRecord(officeSystem, PLAYER_LIFE_ID);
+  const perms = getCareerPermissions(officeSystem, PLAYER_LIFE_ID);
   const currentDept = career.departmentId ? DEPARTMENTS[career.departmentId] : null;
+  const currentPos = career.positionId ? officeSystem.positions[career.positionId] : null;
 
-  const handleAssign = (positionId: string) => {
-    setSys((prev) => {
-      const next = cloneSys(prev);
-      const res = assignOffice(next, PLAYER_LIFE_ID, positionId);
-      if (!res.ok) {
-        setNotice(`⚠️ ${res.error}`);
-        return prev;
-      }
-      setNotice(`✅ 已任職【${next.positions[positionId].title}】（${next.positions[positionId].rank}）！`);
-      return next;
-    });
-  };
-
-  const handleRoutine = () => {
-    setSys((prev) => {
-      const next = cloneSys(prev);
-      const res = completeRoutineDuty(next, PLAYER_LIFE_ID);
-      if (!res.ok) {
-        setNotice(`⚠️ ${res.error}`);
-        return prev;
-      }
-      setNotice(`✅ 完成【${res.departmentName}】例行公務：政績 +12、功德 +10、${res.expertiseGained}專精 +5！`);
-      return next;
-    });
-  };
-
-  const handleResign = () => {
-    setSys((prev) => {
-      const next = cloneSys(prev);
-      resignOffice(next, PLAYER_LIFE_ID);
-      setNotice('已辭去現職，回復無品自由身（已累積之九專精與功德政績完整保留）。');
-      return next;
-    });
-  };
+  const [showJobBoard, setShowJobBoard] = useState(!perms.hasOffice);
 
   return (
     <div>
-      {/* 主角官職現況卡 */}
+      {/* 現任官職狀態與例行公務 */}
       <div
         style={{
           border: '1px solid var(--border)',
@@ -80,26 +57,29 @@ export const Phase4OfficePanel: React.FC<Phase4OfficePanelProps> = ({ playerName
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
           <div>
             <div style={{ fontSize: 15, fontWeight: 700 }}>
-              {playerName}・{currentDept ? `${currentDept.name}（${career.rank}）` : '無品小仙（未任職）'}
+              {playerName}・{currentDept && currentPos ? `${currentDept.name}・${currentPos.title}（${career.rank}）` : '無品散仙（尚未任職）'}
             </div>
             <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 3 }}>
-              功德：{career.merit} ｜ 政績：{career.performance} ｜ 聲望：{career.reputation} ｜ 秘密權限：
+              功德：{career.merit} ｜ 政績：{career.performance} ｜ 聲望：{career.reputation} ｜ 機密權限：
               {perms.canReadSecret ? '已解鎖' : '未解鎖'}
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button
               className="btn-primary"
-              disabled={!perms.hasOffice}
-              onClick={handleRoutine}
+              disabled={!perms.hasOffice || actionPoints < 1}
+              onClick={onCompleteDuty}
             >
-              {currentDept ? `一鍵公務：${currentDept.routineTitle}` : '請先擇業入職'}
+              {currentDept ? `辦理公務：${currentDept.routineTitle}（-1 行動）` : '請先至下方求職入職'}
             </button>
-            {perms.hasOffice && <button onClick={handleResign}>辭官</button>}
+            {perms.hasOffice && <button onClick={onResign}>辭官</button>}
+            <button onClick={() => setShowJobBoard((v) => !v)}>
+              {showJobBoard ? '收合求職／轉調' : '求職／轉調九部門'}
+            </button>
           </div>
         </div>
 
-        {/* 九專精（跨部門保留） */}
+        {/* 九專精（跨部門永久保留） */}
         <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
           {(Object.entries(career.expertise) as Array<[string, number]>).map(([k, v]) => (
             <span key={k} className={`tag ${v > 0 ? 'tag-jade' : ''}`}>
@@ -108,56 +88,84 @@ export const Phase4OfficePanel: React.FC<Phase4OfficePanelProps> = ({ playerName
           ))}
         </div>
 
-        {notice && <div className="dialogue-box">{notice}</div>}
+        {notice && <div className="dialogue-box" style={{ marginTop: 10 }}>{notice}</div>}
       </div>
 
-      {/* 九部門清單 */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(235px, 1fr))', gap: 10 }}>
-        {(Object.values(DEPARTMENTS) as DepartmentMeta[]).map((dept) => {
-          const juniorId = `${dept.id}_junior`;
-          const chiefId = `${dept.id}_chief`;
-          const chiefSlot = sys.positions[chiefId];
-          const isHere = career.departmentId === dept.id;
-          return (
-            <div
-              key={dept.id}
-              style={{
-                border: isHere ? '1.5px solid var(--vermilion)' : '1px solid var(--border)',
-                borderRadius: 8,
-                padding: 10,
-                background: isHere ? '#fdf4ec' : '#fdfaf4',
-              }}
-            >
-              <div style={{ fontWeight: 700, fontSize: 14 }}>
-                {dept.name} <span className="tag tag-jade">{dept.expertise}</span>
-              </div>
-              <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', marginTop: 4, lineHeight: 1.5 }}>
-                例行：{dept.routineTitle} ｜ 特殊：{dept.specialScope}
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 3 }}>
-                一品主官職缺：{chiefSlot.incumbents.length === 0 ? '空缺（需功德/政績 ≥ 100）' : '已有人在位'}
-              </div>
-              <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-                <button
-                  style={{ flex: 1, fontSize: 12 }}
-                  disabled={career.positionId === juniorId}
-                  onClick={() => handleAssign(juniorId)}
+      {/* 月度考評升遷提案（逐階晉升，不可直接跳一品） */}
+      {pendingPromotion && (
+        <div
+          style={{
+            border: '1.5px solid var(--jade)',
+            borderRadius: 8,
+            padding: 12,
+            background: '#f1f8f4',
+            marginBottom: 14,
+          }}
+        >
+          <div style={{ fontWeight: 700, color: 'var(--jade)', fontSize: 14 }}>
+            📜 仙官考評升遷提案：{career.rank} → {pendingPromotion.rank}
+          </div>
+          <div style={{ fontSize: 12.5, marginTop: 4, color: 'var(--ink)' }}>
+            擬任職位：【{pendingPromotion.title}】 — {pendingPromotion.reason}
+          </div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+            <button className="btn-jade" onClick={() => onResolvePromotion('accept')}>
+              接受升遷
+            </button>
+            <button onClick={() => onResolvePromotion('defer')}>暫緩考量</button>
+            <button onClick={() => onResolvePromotion('decline')}>婉拒留任</button>
+          </div>
+        </div>
+      )}
+
+      {/* 求職／轉調子頁（僅提供基層入職或平調，禁止直接跳階晉升主官） */}
+      {showJobBoard && (
+        <div>
+          <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginBottom: 8 }}>
+            新進仙官須自無品基層仙吏做起，累積政績與功德後方能依月度考評逐階晉升；轉調他部將保留已累積之九項專精。
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 10 }}>
+            {(Object.values(DEPARTMENTS) as DepartmentMeta[]).map((dept) => {
+              const chiefSlot = officeSystem.positions[`${dept.id}_chief`];
+              const isHere = career.departmentId === dept.id;
+              return (
+                <div
+                  key={dept.id}
+                  style={{
+                    border: isHere ? '1.5px solid var(--vermilion)' : '1px solid var(--border)',
+                    borderRadius: 8,
+                    padding: 10,
+                    background: isHere ? '#fdf4ec' : '#fdfaf4',
+                  }}
                 >
-                  {career.positionId === juniorId ? '現任九品' : '入職九品'}
-                </button>
-                <button
-                  className="btn-jade"
-                  style={{ flex: 1, fontSize: 12 }}
-                  disabled={career.positionId === chiefId}
-                  onClick={() => handleAssign(chiefId)}
-                >
-                  {career.positionId === chiefId ? '現任主官' : '晉升主官'}
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+                  <div style={{ fontWeight: 700, fontSize: 14 }}>
+                    {dept.name} <span className="tag tag-jade">{dept.expertise}</span>
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', marginTop: 4, lineHeight: 1.5 }}>
+                    例行：{dept.routineTitle} ｜ 職權：{dept.specialScope}
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 3 }}>
+                    主官職缺：{chiefSlot.incumbents.length === 0 ? '空缺（依考評逐階晉升）' : '已有人在位'}
+                  </div>
+                  <div style={{ marginTop: 8 }}>
+                    <button
+                      style={{ width: '100%', fontSize: 12 }}
+                      disabled={isHere}
+                      onClick={() => onApplyDepartment(dept.id)}
+                    >
+                      {isHere
+                        ? '目前任職部門'
+                        : perms.hasOffice
+                        ? '申請平調至此部（不跳階）'
+                        : '入職無品基層仙吏'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

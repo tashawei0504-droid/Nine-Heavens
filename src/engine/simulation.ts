@@ -1,4 +1,7 @@
 import { generateMonthlyMissions, HERBS, PILL_RECIPES } from '../data/worldData';
+import { createPhase2World, stepCelestialMonth } from './phase2Engine';
+import { createEmptyWatchlist } from './phase3Gossip';
+import { createPhase4OfficeSystem, evaluateMonthlyPromotion } from './phase4Offices';
 import {
   Character,
   ChronicleCategory,
@@ -144,6 +147,11 @@ export function createInitialGameState(playerName = '雲知微'): GameState {
     missions: generateMonthlyMissions(1, 1),
     chronicle: [],
     pendingEvent: null,
+    worldV2: createPhase2World(20261216, { coreCount: 30, generalCount: 70 }),
+    watchlist: createEmptyWatchlist(),
+    officeSystem: createPhase4OfficeSystem(),
+    onboardingDone: false,
+    pendingPromotion: null,
     aiSettings: {
       enabled: false,
       provider: 'local',
@@ -303,6 +311,29 @@ export function advanceMonth(prev: GameState): GameState {
   }
   next.actionPoints = next.maxActionPoints;
   next.missions = generateMonthlyMissions(next.year, next.month);
+
+  // 同步推進統一三界沙盒世界（共用同一月曆）
+  if (!next.worldV2) {
+    next.worldV2 = createPhase2World(20261216, { coreCount: 30, generalCount: 70 });
+  }
+  stepCelestialMonth(next.worldV2);
+
+  // 月度官職考核（達標產生升遷任命提案，不跳級）
+  if (!next.officeSystem) {
+    next.officeSystem = createPhase4OfficeSystem();
+  }
+  if (!next.pendingPromotion) {
+    const proposal = evaluateMonthlyPromotion(next.officeSystem, 'life_player');
+    if (proposal) {
+      next.pendingPromotion = proposal;
+      addChronicle(
+        next,
+        '宗門',
+        `仙籍司晉升推薦：${proposal.title}`,
+        `${proposal.reason}請前往「仙官公務」處理任命（接受／婉拒／延後）。`
+      );
+    }
+  }
 
   // 0. 每月所有 NPC 隨機輪換所在地點（下凡歷劫者固定在人界紅塵）
   next.npcs.forEach((n) => {

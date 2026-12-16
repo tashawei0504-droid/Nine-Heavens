@@ -13,4 +13,5 @@
 - [x] Phase 2（NPC 自主、分層人口、本地事件引擎）：於獨立分支 `feature/phase2-simulation` 建立可重現 `SeededRng`、分層人口（30 core + 70 general）、關注升層、NPC 自主決策、事件冷卻與真相／情報分離（`src/engine/rng.ts`、`src/types/phase2.ts`、`src/engine/phase2Engine.ts`、`src/engine/phase2Engine.test.ts`），5/5 測試（含 100 人 12 月基準）與 `npm run build` 通過。
 - [x] Phase 3（八卦、名冊、關注、追蹤——首個可遊玩吃瓜版本）：於獨立分支 `feature/phase3-gossip-watchlist` 建立統一資訊權限查詢層、關注置頂／四分頁名冊（全部／關注／姻緣／渡劫）、CP 關注（不影響機率）、八卦收藏與吃瓜面板元件（`src/engine/phase3Gossip.ts`、`src/components/Phase3GossipPanel.tsx`、`src/engine/phase3Gossip.test.ts`），4/4 測試與 `npm run build` 通過。
 - [x] Phase 4（九部門、官階、公務）：於獨立分支 `feature/phase4-offices` 建立九部門編制、高階唯一職缺、未任職零權限控管、九專精跨部門保留與部門專屬例行公務（`src/types/phase4.ts`、`src/engine/phase4Offices.ts`、`src/engine/phase4Offices.test.ts`），3/3 測試與 `npm run build` 通過。
+- [x] 可玩性與 UX 架構整合修正（回應 ChatGPT `#issuecomment-7760586426`）：於獨立分支 `fix/playable-ux-integration` 完成 4 項整合（可跳過新局仙籍司導引、防跳階升遷與耗費行動點公務＋月度考評升遷提案、依 Q23 統一 7 大主選單並移除通用種田／煉丹／差事分頁與開發術語、Phase 1–4 統一寫入 `GameState` 與單一曆法同步），`npx vitest run src`（含 20/20 `App.integration.test.tsx`）與 `npm run build` 全數通過，待覆核與製作人確認合併至 `main`。
 - [ ] 後續階段依 ROADMAP.md，不同 AI 不得同時修改同一核心檔案而不協調。

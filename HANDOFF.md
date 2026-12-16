@@ -1,5 +1,22 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / 製作人（可玩性與 UX 架構整合修正）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `fix/playable-ux-integration`（自 `main` `5ea6018` 切出，暫停 Phase 5 擴張，未合併 `main`）。
+- **完成任務（回應 `#issuecomment-7760586426` 四項修正）**：
+  1. **新局導引流程**：新增可跳過之「仙籍司飛升報到」卡片（更名／調整仙姿、擇一初始部門任職無品基層仙吏或暫不任職、跳過引導）；舊存檔透過 `saveManager.ts` 預設 `onboardingDone: true`，不強制重跑。
+  2. **仙官升遷防跳階與公務行動點**：`phase4Offices.ts` 引擎層禁止跳階（`無品 → 九品 → ... → 一品`），新增無品基層仙吏職位、月度考評升遷提案（接受／婉拒／暫緩）；`Phase4OfficePanel.tsx` 移除「晉升主官」按鈕、公務改為消耗 1 行動點、九部門收折於「求職／轉調」子區塊且平調不跳階。
+  3. **依 Q23 統一 7 大主選單**：主畫面整併為「三界動態」「人物名冊」「仙官公務」「三界探索」「我的仙居」「行囊」「設定」，移除通用「靈圃丹爐」「司命差事」分頁及「100人」等開發術語。
+  4. **統一世界與存檔狀態**：`worldV2`、`watchlist`、`officeSystem`、`onboardingDone`、`pendingPromotion` 統一納入 `GameState` 並與主頁曆法同步推進；`Phase3GossipPanel` 與 `Phase4OfficePanel` 改為受控元件並移除子面板獨立時間推進按鈕，切換分頁與重新整理不重置狀態。
+- **變更檔案**：`src/types/game.ts`、`src/engine/phase4Offices.ts`、`src/engine/phase4Offices.test.ts`、`src/engine/simulation.ts`、`src/engine/saveManager.ts`、`src/components/Phase3GossipPanel.tsx`、`src/components/Phase4OfficePanel.tsx`、`src/App.tsx`、`src/App.integration.test.tsx`、`TASKS.md`、`HANDOFF.md`。
+- **測試指令及實際結果**：
+  - `npx vitest run src`：**通過**（39 files / 269 tests passed，其中 `src/App.integration.test.tsx` 20/20、`src/engine/phase4Offices.test.ts` 3/3）。
+  - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
+- **下一步**：請 ChatGPT / Codex-QA 覆核 `fix/playable-ux-integration`，並待製作人確認後合併至 `main`。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / 製作人（Phase 1–4 已依製作人核准合併至 main）
 - **日期**：2026-12-16
 - **執行者**：Antigravity

@@ -1,33 +1,37 @@
 import React, { useMemo, useState } from 'react';
-import { advanceMonths, createPhase2World } from '../engine/phase2Engine';
 import {
-  createDefaultViewer,
-  createEmptyWatchlist,
   queryRoster,
   queryVisibleIntels,
   RosterTab,
   toggleFavoriteIntel,
   toggleWatchLife,
   toggleWatchPair,
+  ViewerPermissions,
   Watchlist,
 } from '../engine/phase3Gossip';
 import { Phase2World } from '../types/phase2';
 
+export interface Phase3GossipPanelProps {
+  world: Phase2World;
+  watchlist: Watchlist;
+  viewer: ViewerPermissions;
+  onChangeWatchlist: (next: Watchlist) => void;
+  mode: 'gossip' | 'roster';
+}
+
 /**
- * Phase 3 獨立可遊玩吃瓜面板元件（八卦、名冊、關注、追蹤）
+ * 三界動態與人物名冊受控元件（與主存檔世界及統一曆法同步）
  */
-export const Phase3GossipPanel: React.FC<{ initialSeed?: number }> = ({
-  initialSeed = 20261216,
+export const Phase3GossipPanel: React.FC<Phase3GossipPanelProps> = ({
+  world,
+  watchlist,
+  viewer,
+  onChangeWatchlist,
+  mode,
 }) => {
-  const [world, setWorld] = useState<Phase2World>(() =>
-    createPhase2World(initialSeed, { coreCount: 30, generalCount: 70 })
-  );
-  const [watchlist, setWatchlist] = useState<Watchlist>(() => createEmptyWatchlist());
   const [rosterTab, setRosterTab] = useState<RosterTab>('all');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [onlyWatched, setOnlyWatched] = useState(false);
-
-  const viewer = useMemo(() => createDefaultViewer(null), []);
 
   const visibleIntels = useMemo(
     () => queryVisibleIntels(world, viewer, watchlist, { onlyFavorites, onlyWatched }),
@@ -39,55 +43,41 @@ export const Phase3GossipPanel: React.FC<{ initialSeed?: number }> = ({
     [world, rosterTab, viewer, watchlist]
   );
 
-  const handleAdvance = (months: number) => {
-    setWorld((prev) => {
-      const cloned = JSON.parse(JSON.stringify(prev)) as Phase2World;
-      return advanceMonths(cloned, months);
-    });
-  };
-
-  return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-      <section className="panel">
-        <div className="panel-title">
-          <span>三界動態（天界第 {world.celestialMonth} 月・人間 {world.mortalYearsElapsed} 年）</span>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <button className="btn-primary" onClick={() => handleAdvance(1)}>
-              推進 1 月
+  if (mode === 'gossip') {
+    return (
+      <div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+          <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+            天界第 {world.celestialMonth} 月・人間歷經 {world.mortalYearsElapsed} 年
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              className={onlyFavorites ? 'btn-jade' : ''}
+              onClick={() => setOnlyFavorites((v) => !v)}
+            >
+              ★ 只看收藏（{watchlist.favoriteIntelIds.length}）
             </button>
-            <button className="btn-jade" onClick={() => handleAdvance(3)}>
-              推進 1 季
+            <button
+              className={onlyWatched ? 'btn-jade' : ''}
+              onClick={() => setOnlyWatched((v) => !v)}
+            >
+              👁 只看關注動態
             </button>
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-          <button
-            className={onlyFavorites ? 'btn-jade' : ''}
-            onClick={() => setOnlyFavorites((v) => !v)}
-          >
-            ★ 只看收藏（{watchlist.favoriteIntelIds.length}）
-          </button>
-          <button
-            className={onlyWatched ? 'btn-jade' : ''}
-            onClick={() => setOnlyWatched((v) => !v)}
-          >
-            👁 只看關注動態
-          </button>
-        </div>
-
         <div className="chronicle-list">
-          {visibleIntels.slice(0, 40).map((intel) => {
+          {visibleIntels.slice(0, 50).map((intel) => {
             const isFav = watchlist.favoriteIntelIds.includes(intel.id);
             return (
               <div key={intel.id} className="chronicle-item cat-八卦">
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, gap: 8 }}>
                   <span>
                     【{intel.channel}・{intel.credibility}】熱度 {intel.heat}
                   </span>
                   <button
                     style={{ fontSize: 11, padding: '1px 6px' }}
-                    onClick={() => setWatchlist((w) => toggleFavoriteIntel(w, intel.id))}
+                    onClick={() => onChangeWatchlist(toggleFavoriteIntel(watchlist, intel.id))}
                   >
                     {isFav ? '★ 已收藏' : '☆ 收藏'}
                   </button>
@@ -97,84 +87,92 @@ export const Phase3GossipPanel: React.FC<{ initialSeed?: number }> = ({
             );
           })}
           {visibleIntels.length === 0 && (
-            <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-              尚無符合條件的三界八卦，點擊「推進 1 月」觀賞三界自主演化！
+            <div style={{ fontSize: 12, color: 'var(--ink-muted)', padding: '12px 0' }}>
+              目前尚無符合條件的三界動態，點擊上方「推進下一月」即可觀賞三界自主演化。
             </div>
           )}
         </div>
-      </section>
+      </div>
+    );
+  }
 
-      <section className="panel">
-        <div className="panel-title">
-          <span>人物名冊（共 {Object.keys(world.registry.lives).length} 位）</span>
-        </div>
+  return (
+    <div>
+      <div className="tabs" style={{ marginBottom: 10 }}>
+        {(['all', 'watched', 'romance', 'tribulation'] as RosterTab[]).map((t) => (
+          <button
+            key={t}
+            className={`tab-btn ${rosterTab === t ? 'active' : ''}`}
+            onClick={() => setRosterTab(t)}
+          >
+            {t === 'all'
+              ? '全部（關注置頂）'
+              : t === 'watched'
+              ? `關注（${watchlist.lifeIds.length}）`
+              : t === 'romance'
+              ? '姻緣'
+              : '渡劫'}
+          </button>
+        ))}
+      </div>
 
-        <div className="tabs">
-          {(['all', 'watched', 'romance', 'tribulation'] as RosterTab[]).map((t) => (
-            <button
-              key={t}
-              className={`tab-btn ${rosterTab === t ? 'active' : ''}`}
-              onClick={() => setRosterTab(t)}
-            >
-              {t === 'all'
-                ? '全部（關注置頂）'
-                : t === 'watched'
-                ? `關注（${watchlist.lifeIds.length}）`
-                : t === 'romance'
-                ? '姻緣'
-                : '渡劫'}
-            </button>
+      {rosterTab === 'romance' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {roster.romancePairs.length === 0 && (
+            <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+              目前尚無公開的姻緣線，隨著月度推進將陸續浮現三界情緣。
+            </div>
+          )}
+          {roster.romancePairs.map((pair) => (
+            <div key={pair.pairKey} className="npc-card" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <strong>
+                  {pair.partyA.name} × {pair.partyB.name}
+                </strong>
+                <span className="tag tag-red" style={{ marginLeft: 6 }}>
+                  {pair.relationship.type}
+                </span>
+              </div>
+              <button
+                className={pair.watchedPair ? 'btn-jade' : ''}
+                onClick={() =>
+                  onChangeWatchlist(toggleWatchPair(watchlist, pair.partyA.lifeId, pair.partyB.lifeId))
+                }
+              >
+                {pair.watchedPair ? '★ 追蹤中' : '☆ 追蹤姻緣'}
+              </button>
+            </div>
           ))}
         </div>
-
-        {rosterTab === 'romance' ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {roster.romancePairs.map((pair) => (
-              <div key={pair.pairKey} className="npc-card" style={{ justifyContent: 'space-between' }}>
+      ) : (
+        <div style={{ maxHeight: 540, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {roster.lives.slice(0, 50).map((life) => {
+            const watched = watchlist.lifeIds.includes(life.lifeId);
+            return (
+              <div key={life.lifeId} className="npc-card" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <strong>
-                    {pair.partyA.name} × {pair.partyB.name}
-                  </strong>
-                  <span className="tag tag-red" style={{ marginLeft: 6 }}>
-                    {pair.relationship.type}
-                  </span>
+                  <strong>{life.name}</strong>{' '}
+                  <span className="tag">{life.race}</span>
+                  <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>
+                    {life.derivedTags.join('、')} ｜ 志向：{world.goals[life.lifeId]}
+                  </div>
                 </div>
                 <button
-                  onClick={() =>
-                    setWatchlist((w) => toggleWatchPair(w, pair.partyA.lifeId, pair.partyB.lifeId))
-                  }
+                  className={watched ? 'btn-jade' : ''}
+                  onClick={() => onChangeWatchlist(toggleWatchLife(world, watchlist, life.lifeId))}
                 >
-                  {pair.watchedPair ? '★ 追蹤中' : '☆ 追蹤 CP'}
+                  {watched ? '★ 已關注' : '☆ 關注'}
                 </button>
               </div>
-            ))}
-          </div>
-        ) : (
-          <div style={{ maxHeight: 540, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {roster.lives.slice(0, 40).map((life) => {
-              const watched = watchlist.lifeIds.includes(life.lifeId);
-              return (
-                <div key={life.lifeId} className="npc-card" style={{ justifyContent: 'space-between' }}>
-                  <div>
-                    <strong>{life.name}</strong>{' '}
-                    <span className="tag">{life.race}</span>
-                    <span className="tag tag-jade">{world.tiers[life.lifeId]}</span>
-                    <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>
-                      {life.derivedTags.join('、')} ｜ 目標：{world.goals[life.lifeId]}
-                    </div>
-                  </div>
-                  <button
-                    className={watched ? 'btn-jade' : ''}
-                    onClick={() => setWatchlist((w) => toggleWatchLife(world, w, life.lifeId))}
-                  >
-                    {watched ? '★ 已關注' : '☆ 關注'}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
+            );
+          })}
+          {roster.lives.length === 0 && (
+            <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+              目前此分類尚無符合的仙友。
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

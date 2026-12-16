@@ -936,4 +936,69 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
       vi.stubGlobal('FileReader', OriginalFileReader);
     }
   });
+
+  it('[UX-1] 新局顯示可跳過之仙籍司導引，完成後入職無品基層仙吏；舊存檔不強制重跑導引', async () => {
+    await act(async () => {
+      root.render(<App />);
+    });
+    expect(container.querySelector('[data-testid="onboarding-card"]')).not.toBeNull();
+
+    const finishBtn = findButtonByText(container, '完成報到並進入三界');
+    expect(finishBtn).toBeDefined();
+    await act(async () => {
+      finishBtn!.click();
+    });
+    expect(container.querySelector('[data-testid="onboarding-card"]')).toBeNull();
+
+    // 重新掛載（模擬舊存檔載入）不應再次強制顯示導引
+    await act(async () => {
+      root.unmount();
+    });
+    root = createRoot(container);
+    await act(async () => {
+      root.render(<App />);
+    });
+    expect(container.querySelector('[data-testid="onboarding-card"]')).toBeNull();
+  });
+
+  it('[UX-2/3] 仙官公務消耗行動點且禁止直接晉升主官，切換分頁保留狀態且無獨立時間推進按鈕', async () => {
+    await act(async () => {
+      root.render(<App />);
+    });
+    // 完成新局報到（預設入職司命閣無品基層仙吏）
+    const finishBtn = findButtonByText(container, '完成報到並進入三界');
+    await act(async () => {
+      finishBtn!.click();
+    });
+
+    // 三界動態不應有獨立的「推進 1 月 / 推進 1 季」按鈕
+    expect(findButtonByText(container, '推進 1 月')).toBeUndefined();
+    expect(findButtonByText(container, '推進 1 季')).toBeUndefined();
+
+    // 切換至「仙官公務」分頁
+    const officeTab = findButtonByText(container, '仙官公務');
+    await act(async () => {
+      officeTab!.click();
+    });
+    // 不可有直接「晉升主官」按鈕
+    expect(findButtonByText(container, '晉升主官')).toBeUndefined();
+
+    // 辦理公務應消耗 1 點行動點
+    const dutyBtn = findButtonByText(container, '辦理公務：');
+    expect(dutyBtn).toBeDefined();
+    await act(async () => {
+      dutyBtn!.click();
+    });
+    expect(container.textContent).toContain('政績：12');
+
+    // 切去「人物名冊」再切回「仙官公務」，政績與官職必須完整保留
+    const rosterTab = findButtonByText(container, '人物名冊');
+    await act(async () => {
+      rosterTab!.click();
+    });
+    await act(async () => {
+      officeTab!.click();
+    });
+    expect(container.textContent).toContain('政績：12');
+  });
 });

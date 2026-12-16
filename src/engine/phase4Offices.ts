@@ -90,7 +90,28 @@ const ALL_EXPERTISES: ExpertiseType[] = [
   '庶務',
 ];
 
+export const RANK_ORDER: OfficeRank[] = [
+  '無品',
+  '九品',
+  '八品',
+  '七品',
+  '六品',
+  '五品',
+  '四品',
+  '三品',
+  '二品',
+  '一品',
+];
+
 const HIGH_RANKS: Set<OfficeRank> = new Set(['三品', '二品', '一品']);
+
+export interface PromotionProposal {
+  targetPositionId: string;
+  departmentId: DepartmentId;
+  title: string;
+  rank: OfficeRank;
+  reason: string;
+}
 
 export function createEmptyExpertise(): Record<ExpertiseType, number> {
   return ALL_EXPERTISES.reduce((acc, k) => {
@@ -100,24 +121,39 @@ export function createEmptyExpertise(): Record<ExpertiseType, number> {
 }
 
 /**
- * 初始化九部門編制：每部門皆有不限額基層（九品）與唯一高階主官（一品，maxIncumbents = 1）
+ * 初始化九部門編制：
+ * - 基層仙吏（無品，不限編制）：新入職入口，與未任職無品小仙區別
+ * - 九品仙官（九品，不限編制）：初次考核晉升目標
+ * - 主官（一品，maxIncumbents = 1）：高階唯一職缺，禁止跳級直達
  */
 export function createPhase4OfficeSystem(): Phase4OfficeSystem {
   const positions: Record<string, PositionSlot> = {};
 
   (Object.values(DEPARTMENTS) as DepartmentMeta[]).forEach((dept) => {
+    const clerkId = `${dept.id}_clerk`;
     const juniorId = `${dept.id}_junior`;
     const chiefId = `${dept.id}_chief`;
+
+    positions[clerkId] = {
+      positionId: clerkId,
+      departmentId: dept.id,
+      title: `${dept.name}無品仙吏`,
+      rank: '無品',
+      maxIncumbents: null,
+      incumbents: [],
+      requiredMerit: 0,
+      requiredPerformance: 0,
+    };
 
     positions[juniorId] = {
       positionId: juniorId,
       departmentId: dept.id,
       title: `${dept.name}九品仙官`,
       rank: '九品',
-      maxIncumbents: null, // 基層不限編制
+      maxIncumbents: null,
       incumbents: [],
-      requiredMerit: 0,
-      requiredPerformance: 0,
+      requiredMerit: 30,
+      requiredPerformance: 30,
     };
 
     positions[chiefId] = {
@@ -208,6 +244,16 @@ export function assignOffice(
     return { ok: true, career };
   }
 
+  // 嚴格防跳級：單次升遷不可跨越超過 1 個品階（無品→九品合法，無品／九品→一品非法）
+  const currentRankIdx = RANK_ORDER.indexOf(career.rank);
+  const targetRankIdx = RANK_ORDER.indexOf(target.rank);
+  if (targetRankIdx - currentRankIdx > 1) {
+    return {
+      ok: false,
+      error: `不可跨階跳級：目前為【${career.rank}】，無法直接任職【${target.rank}・${target.title}】。`,
+    };
+  }
+
   // 檢查高階職缺唯一性
   if (target.maxIncumbents !== null && target.incumbents.length >= target.maxIncumbents) {
     return { ok: false, error: `職位【${target.title}】已滿額（唯一職缺已有在位者）。` };
@@ -269,4 +315,46 @@ export function completeRoutineDuty(
     departmentName: dept.name,
     expertiseGained: dept.expertise,
   };
+}
+
+/**
+ * 求職／轉調入職：新入職皆為該部門「無品基層仙吏」（不跳級）
+ */
+export function applyEntryOffice(
+  sys: Phase4OfficeSystem,
+  lifeId: string,
+  departmentId: DepartmentId
+): { ok: true; career: CareerRecord } | { ok: false; error: string } {
+  return assignOffice(sys, lifeId, `${departmentId}_clerk`);
+}
+
+/**
+ * 月度考核：檢查是否具備下一品階候選資格，符合時回傳任命提案（由玩家選擇接受／婉拒／延後）
+ */
+export function evaluateMonthlyPromotion(
+  sys: Phase4OfficeSystem,
+  lifeId: string
+): PromotionProposal | null {
+  const career = ensureCareerRecord(sys, lifeId);
+  if (!career.departmentId || !career.positionId) return null;
+
+  // 無品仙吏達標 -> 考核推薦九品仙官
+  if (career.rank === '無品') {
+    const nextPos = sys.positions[`${career.departmentId}_junior`];
+    if (
+      nextPos &&
+      career.merit >= nextPos.requiredMerit &&
+      career.performance >= nextPos.requiredPerformance
+    ) {
+      return {
+        targetPositionId: nextPos.positionId,
+        departmentId: nextPos.departmentId,
+        title: nextPos.title,
+        rank: nextPos.rank,
+        reason: `你在${DEPARTMENTS[career.departmentId].name}勤勉任事，功德與政績俱達標準，獲仙籍司推薦晉升。`,
+      };
+    }
+  }
+
+  return null;
 }

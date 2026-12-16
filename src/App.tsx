@@ -6,6 +6,18 @@ import { Phase4OfficePanel } from './components/Phase4OfficePanel';
 import { COSMETIC_ITEMS, GIFT_ITEMS, HERBS, LOCATIONS, PILL_RECIPES } from './data/worldData';
 import { generateAvatar, randInt } from './engine/generator';
 import { generateNpcDialogue } from './engine/narrativeProvider';
+import { createPhase2World } from './engine/phase2Engine';
+import { createDefaultViewer, createEmptyWatchlist, Watchlist } from './engine/phase3Gossip';
+import {
+  applyEntryOffice,
+  assignOffice,
+  completeRoutineDuty,
+  createPhase4OfficeSystem,
+  DEPARTMENTS,
+  ensureCareerRecord,
+  getCareerPermissions,
+  resignOffice,
+} from './engine/phase4Offices';
 import {
   canAutoUploadToCloud,
   CORRUPTED_BACKUP_KEY,
@@ -28,6 +40,7 @@ import {
 } from './engine/simulation';
 import { loadCloudSave, supabase, upsertCloudSave } from './lib/supabase';
 import { ChronicleCategory, GameState, Gender, LocationId } from './types/game';
+import { DepartmentId, DepartmentMeta } from './types/phase4';
 
 export default function App() {
   const initialLoad = useRef(loadLocalSave());
@@ -45,8 +58,10 @@ export default function App() {
     return createInitialGameState();
   });
 
-  const [activeTab, setActiveTab] = useState<'travel' | 'gossip' | 'offices' | 'garden' | 'market' | 'wardrobe' | 'missions'>('travel');
-  const [currentLocation, setCurrentLocation] = useState<LocationId>('residence');
+  const [activeTab, setActiveTab] = useState<'gossip' | 'roster' | 'offices' | 'explore' | 'residence' | 'bag' | 'settings'>('gossip');
+  const [currentLocation, setCurrentLocation] = useState<LocationId>('siming');
+  const [officeNotice, setOfficeNotice] = useState<string>('');
+  const [onboardingDept, setOnboardingDept] = useState<DepartmentId | 'none'>('siming');
   const [showRoster, setShowRoster] = useState<boolean>(false);
   const [showCustomizeModal, setShowCustomizeModal] = useState<boolean>(false);
   const [draftPlayerName, setDraftPlayerName] = useState<string>(game.player.name);
@@ -580,6 +595,139 @@ export default function App() {
     }
     state.actionPoints -= 1;
     return true;
+  };
+
+  // 統一世界與存檔狀態存取（向下相容舊存檔）
+  const activeWorldV2 = game.worldV2 ?? createPhase2World(20261216, { coreCount: 30, generalCount: 70 });
+  const activeWatchlist = game.watchlist ?? createEmptyWatchlist();
+  const activeOfficeSystem = game.officeSystem ?? createPhase4OfficeSystem();
+  const playerCareerPerms = getCareerPermissions(activeOfficeSystem, 'life_player');
+  const activeViewer = {
+    ...createDefaultViewer('life_player'),
+    canReadSecret: playerCareerPerms.canReadSecret,
+    canReadDepartment: playerCareerPerms.canReadDepartment,
+    canReadRegion: true,
+  };
+
+  const handleChangeWatchlist = (nextWatchlist: Watchlist) => {
+    setGame((prev) => {
+      const next = cloneState(prev);
+      next.watchlist = nextWatchlist;
+      return next;
+    });
+  };
+
+  const handleApplyDepartment = (deptId: DepartmentId) => {
+    setGame((prev) => {
+      const next = cloneState(prev);
+      if (!next.officeSystem) {
+        next.officeSystem = createPhase4OfficeSystem();
+      }
+      const career = ensureCareerRecord(next.officeSystem, 'life_player');
+      let res: { ok: boolean; error?: string };
+      if (!career.positionId) {
+        res = applyEntryOffice(next.officeSystem, 'life_player', deptId);
+      } else {
+        // 平調不跳階：依現任品階決定對應職位
+        const targetPosId = career.rank === '無品' ? `${deptId}_clerk` : `${deptId}_junior`;
+        res = assignOffice(next.officeSystem, 'life_player', targetPosId);
+      }
+      if (!res.ok) {
+        setOfficeNotice(`⚠️ ${res.error}`);
+        return prev;
+      }
+      const dept = DEPARTMENTS[deptId];
+      const updatedCareer = ensureCareerRecord(next.officeSystem, 'life_player');
+      setOfficeNotice(`✅ 已入職【${dept.name}】（${updatedCareer.rank}）。`);
+      addChronicle(next, '奇遇', '入職任官', `你前往【${dept.name}】報到，任職 ${updatedCareer.rank}。`);
+      return next;
+    });
+  };
+
+  const handleCompleteDuty = () => {
+    setGame((prev) => {
+      const next = cloneState(prev);
+      if (!consumeAction(next)) return prev;
+      if (!next.officeSystem) {
+        next.officeSystem = createPhase4OfficeSystem();
+      }
+      const res = completeRoutineDuty(next.officeSystem, 'life_player');
+      if (!res.ok) {
+        setOfficeNotice(`⚠️ ${res.error}`);
+        return prev;
+      }
+      setOfficeNotice(`✅ 完成【${res.departmentName}】公務（-1 行動）：政績 +12、功德 +10、${res.expertiseGained}專精 +5。`);
+      addChronicle(
+        next,
+        '奇遇',
+        `${res.departmentName}公務`,
+        `你完成【${res.departmentName}】例行公務，政績 +12、功德 +10、${res.expertiseGained}專精 +5。`
+      );
+      return next;
+    });
+  };
+
+  const handleResignOffice = () => {
+    setGame((prev) => {
+      const next = cloneState(prev);
+      if (!next.officeSystem) return prev;
+      resignOffice(next.officeSystem, 'life_player');
+      next.pendingPromotion = null;
+      setOfficeNotice('已辭去現職，回復無品散仙（九項專精與功德政績完整保留）。');
+      addChronicle(next, '奇遇', '辭官歸隱', '你辭去仙官現職，暫作無品散仙，既得專精與功德皆完整保留。');
+      return next;
+    });
+  };
+
+  const handleResolvePromotion = (decision: 'accept' | 'decline' | 'defer') => {
+    setGame((prev) => {
+      const proposal = prev.pendingPromotion;
+      if (!proposal) return prev;
+      const next = cloneState(prev);
+      if (!next.officeSystem) {
+        next.officeSystem = createPhase4OfficeSystem();
+      }
+      if (decision === 'defer') {
+        setOfficeNotice('已暫緩此項升遷提案，待日後再行定奪。');
+        return prev;
+      }
+      if (decision === 'decline') {
+        next.pendingPromotion = null;
+        setOfficeNotice(`已婉拒【${proposal.title}】升遷，留任原職。`);
+        addChronicle(next, '奇遇', '婉拒升遷', `你婉拒了【${proposal.title}】的升遷提案，選擇留任原職。`);
+        return next;
+      }
+      const res = assignOffice(next.officeSystem, 'life_player', proposal.targetPositionId);
+      if (!res.ok) {
+        setOfficeNotice(`⚠️ ${res.error}`);
+        return prev;
+      }
+      next.pendingPromotion = null;
+      setOfficeNotice(`🎉 恭喜晉升【${proposal.title}】（${proposal.rank}）！`);
+      addChronicle(next, '奇遇', '仙官晉升', `經月度考評核准，你正式晉升【${proposal.title}】（${proposal.rank}）！`);
+      return next;
+    });
+  };
+
+  const handleCompleteOnboarding = (deptChoice: DepartmentId | 'none') => {
+    setGame((prev) => {
+      const next = cloneState(prev);
+      if (!next.officeSystem) {
+        next.officeSystem = createPhase4OfficeSystem();
+      }
+      if (deptChoice !== 'none') {
+        const res = applyEntryOffice(next.officeSystem, 'life_player', deptChoice);
+        if (res.ok) {
+          const dept = DEPARTMENTS[deptChoice];
+          addChronicle(next, '奇遇', '仙籍司登記入職', `你於仙籍司完成飛升登記，並入職【${dept.name}】無品基層仙吏。`);
+        }
+      } else {
+        addChronicle(next, '奇遇', '仙籍司登記', '你於仙籍司完成飛升登記，暫作無品散仙自由觀覽三界。');
+      }
+      next.onboardingDone = true;
+      return next;
+    });
+    setActiveTab('gossip');
   };
 
   const handleRerollPlayerAvatar = () => {
@@ -1152,78 +1300,177 @@ export default function App() {
           </div>
         </section>
 
-        {/* 中欄：核心互動區 */}
+        {/* 中欄：核心互動區（依 Q23 統一 7 大主選單） */}
         <section className="panel">
-          <div className="tabs" style={{ flexWrap: 'wrap' }}>
-            <button
-              className={`tab-btn ${activeTab === 'travel' ? 'active' : ''}`}
-              onClick={() => setActiveTab('travel')}
+          {/* 新局導引卡片（可隨時跳過；舊存檔不顯示；不遮蔽頂部列與角色欄） */}
+          {game.onboardingDone === false && (
+            <div
+              data-testid="onboarding-card"
+              style={{
+                border: '1.5px solid var(--jade)',
+                borderRadius: 8,
+                padding: 14,
+                background: '#f3f9f5',
+                marginBottom: 14,
+              }}
             >
-              三界遊歷與仙居
-            </button>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <strong style={{ fontSize: 15, color: 'var(--jade)' }}>
+                  ✨ 仙籍司飛升報到・新仙指引
+                </strong>
+                <button
+                  style={{ fontSize: 12 }}
+                  onClick={() => handleCompleteOnboarding('none')}
+                >
+                  跳過引導
+                </button>
+              </div>
+              <div style={{ fontSize: 12.5, color: 'var(--ink)', marginTop: 6, lineHeight: 1.6 }}>
+                歡迎飛升九重天！你已於<strong>仙籍司</strong>完成名冊登記。新仙可先擇一仙官部門自「無品基層仙吏」歷練起步，或暫作散仙自由觀覽三界八卦。
+              </div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
+                <select
+                  aria-label="選擇初始任職部門"
+                  value={onboardingDept}
+                  onChange={(e) => setOnboardingDept(e.target.value as DepartmentId | 'none')}
+                  style={{ padding: '5px 8px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 12.5 }}
+                >
+                  <option value="none">暫不任職（無品散仙）</option>
+                  {(Object.values(DEPARTMENTS) as DepartmentMeta[]).map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}・無品基層仙吏（{d.expertise}）
+                    </option>
+                  ))}
+                </select>
+                <button
+                  className="btn-primary"
+                  onClick={() => handleCompleteOnboarding(onboardingDept)}
+                >
+                  完成報到並進入三界
+                </button>
+                <button
+                  onClick={() => {
+                    setDraftPlayerName(game.player.name);
+                    setNameInputError('');
+                    setShowCustomizeModal(true);
+                  }}
+                >
+                  先更名 / 調整仙姿
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="tabs" style={{ flexWrap: 'wrap' }}>
             <button
               className={`tab-btn ${activeTab === 'gossip' ? 'active' : ''}`}
               onClick={() => setActiveTab('gossip')}
             >
-              三界吃瓜（100人）
+              三界動態
+            </button>
+            <button
+              className={`tab-btn ${activeTab === 'roster' ? 'active' : ''}`}
+              onClick={() => setActiveTab('roster')}
+            >
+              人物名冊
             </button>
             <button
               className={`tab-btn ${activeTab === 'offices' ? 'active' : ''}`}
               onClick={() => setActiveTab('offices')}
             >
-              九部門公務
+              仙官公務{game.pendingPromotion ? ' ●' : ''}
             </button>
             <button
-              className={`tab-btn ${activeTab === 'garden' ? 'active' : ''}`}
-              onClick={() => setActiveTab('garden')}
+              className={`tab-btn ${activeTab === 'explore' ? 'active' : ''}`}
+              onClick={() => setActiveTab('explore')}
             >
-              靈圃丹爐
+              三界探索
             </button>
             <button
-              className={`tab-btn ${activeTab === 'market' ? 'active' : ''}`}
-              onClick={() => setActiveTab('market')}
+              className={`tab-btn ${activeTab === 'residence' ? 'active' : ''}`}
+              onClick={() => setActiveTab('residence')}
             >
-              九重天坊市
+              我的仙居
             </button>
             <button
-              className={`tab-btn ${activeTab === 'wardrobe' ? 'active' : ''}`}
-              onClick={() => setActiveTab('wardrobe')}
+              className={`tab-btn ${activeTab === 'bag' ? 'active' : ''}`}
+              onClick={() => setActiveTab('bag')}
             >
-              霓裳閣
+              行囊
             </button>
             <button
-              className={`tab-btn ${activeTab === 'missions' ? 'active' : ''}`}
-              onClick={() => setActiveTab('missions')}
+              className={`tab-btn ${activeTab === 'settings' ? 'active' : ''}`}
+              onClick={() => setActiveTab('settings')}
             >
-              司命差事
+              設定
             </button>
           </div>
 
-          {activeTab === 'travel' && (
+          {activeTab === 'gossip' && (
+            <Phase3GossipPanel
+              world={activeWorldV2}
+              watchlist={activeWatchlist}
+              viewer={activeViewer}
+              onChangeWatchlist={handleChangeWatchlist}
+              mode="gossip"
+            />
+          )}
+
+          {activeTab === 'roster' && (
+            <Phase3GossipPanel
+              world={activeWorldV2}
+              watchlist={activeWatchlist}
+              viewer={activeViewer}
+              onChangeWatchlist={handleChangeWatchlist}
+              mode="roster"
+            />
+          )}
+
+          {activeTab === 'offices' && (
+            <Phase4OfficePanel
+              playerName={game.player.name}
+              officeSystem={activeOfficeSystem}
+              actionPoints={game.actionPoints}
+              pendingPromotion={game.pendingPromotion ?? null}
+              notice={officeNotice}
+              onApplyDepartment={handleApplyDepartment}
+              onCompleteDuty={handleCompleteDuty}
+              onResign={handleResignOffice}
+              onResolvePromotion={handleResolvePromotion}
+            />
+          )}
+
+          {(activeTab === 'explore' || activeTab === 'residence') && (
             <div>
-              {/* 6 大地點切換（含我的仙居） */}
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
-                {LOCATIONS.map((loc) => {
-                  const count = game.npcs.filter((n) => (n.location ?? 'siming') === loc.id).length;
-                  return (
-                    <button
-                      key={loc.id}
-                      className={currentLocation === loc.id ? 'btn-jade' : ''}
-                      onClick={() => {
-                        setCurrentLocation(loc.id);
-                        setExploreMsg('');
-                      }}
-                    >
-                      {loc.id === 'residence' ? '🏡 ' : '📍 '}
-                      {loc.name}
-                      {loc.id !== 'residence' ? `（${count}）` : ''}
-                    </button>
-                  );
-                })}
-              </div>
+              {/* 三界探索地點切換（我的仙居獨立於仙居分頁） */}
+              {activeTab === 'explore' && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+                  {LOCATIONS.filter((l) => l.id !== 'residence').map((loc) => {
+                    const count = game.npcs.filter((n) => (n.location ?? 'siming') === loc.id).length;
+                    return (
+                      <button
+                        key={loc.id}
+                        className={currentLocation === loc.id ? 'btn-jade' : ''}
+                        onClick={() => {
+                          setCurrentLocation(loc.id);
+                          setExploreMsg('');
+                        }}
+                      >
+                        📍 {loc.name}（{count}）
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               {(() => {
-                const loc = LOCATIONS.find((l) => l.id === currentLocation) ?? LOCATIONS[0];
+                const effectiveLocId: LocationId =
+                  activeTab === 'residence'
+                    ? 'residence'
+                    : currentLocation === 'residence'
+                    ? 'siming'
+                    : currentLocation;
+                const loc = LOCATIONS.find((l) => l.id === effectiveLocId) ?? LOCATIONS[0];
                 const npcsHere = game.npcs.filter((n) => (n.location ?? 'siming') === loc.id);
                 return (
                   <div
@@ -1432,114 +1679,7 @@ export default function App() {
             </div>
           )}
 
-          {activeTab === 'gossip' && <Phase3GossipPanel />}
-
-          {activeTab === 'offices' && <Phase4OfficePanel playerName={game.player.name} />}
-
-          {activeTab === 'garden' && (
-            <div>
-              <h3 style={{ margin: '0 0 10px', fontSize: 15 }}>瑤池靈圃（播種需 10 仙晶）</h3>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 16 }}>
-                {game.plots.map((plot) => {
-                  const herb = HERBS.find((h) => h.id === plot.herbId);
-                  return (
-                    <div
-                      key={plot.plotId}
-                      style={{
-                        border: '1px solid var(--border)',
-                        borderRadius: 8,
-                        padding: 10,
-                        background: '#faf5eb',
-                      }}
-                    >
-                      <div style={{ fontWeight: 700, fontSize: 13 }}>第 {plot.plotId + 1} 畦靈田</div>
-                      {herb ? (
-                        <div style={{ marginTop: 6, fontSize: 12 }}>
-                          <div>{herb.name}（{herb.grade}）</div>
-                          <div style={{ color: 'var(--ink-muted)', margin: '4px 0 8px' }}>
-                            進度：{plot.progress} / {herb.growMonths} 月
-                          </div>
-                          <button
-                            className="btn-jade"
-                            disabled={!plot.ready}
-                            onClick={() => handleHarvest(plot.plotId)}
-                          >
-                            {plot.ready ? '採收仙草' : '生長中...'}
-                          </button>
-                        </div>
-                      ) : (
-                        <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                          {HERBS.map((h) => (
-                            <button
-                              key={h.id}
-                              style={{ fontSize: 11, padding: '4px 6px' }}
-                              onClick={() => handlePlant(plot.plotId, h.id)}
-                            >
-                              種 {h.name}（{h.growMonths}月）
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>庫存仙草與司命丹爐</h3>
-              <div style={{ marginBottom: 12, fontSize: 12 }}>
-                {HERBS.map((h) => (
-                  <span key={h.id} className="tag" style={{ fontSize: 12, padding: '3px 8px' }}>
-                    {h.name}：{game.herbs[h.id] ?? 0}
-                  </span>
-                ))}
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {PILL_RECIPES.map((r) => {
-                  const herb = HERBS.find((h) => h.id === r.requiredHerbId);
-                  const owned = game.pills[r.id] ?? 0;
-                  return (
-                    <div
-                      key={r.id}
-                      style={{
-                        border: '1px solid var(--border)',
-                        borderRadius: 8,
-                        padding: 10,
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: 10,
-                        background: '#fdfaf4',
-                      }}
-                    >
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: 14 }}>
-                          {r.name} <span className="tag">持有 {owned}</span>
-                        </div>
-                        <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                          材料：{herb?.name} ×{r.requiredHerbCount} ｜ {r.desc}
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        <button onClick={() => handleCraftPill(r.id)}>煉丹 (-1)</button>
-                        {r.effectType !== 'gift' && (
-                          <button
-                            className="btn-jade"
-                            disabled={owned <= 0}
-                            onClick={() => handleUsePill(r.id)}
-                          >
-                            服用
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'market' && (
+          {activeTab === 'bag' && (
             <div>
               <h3 style={{ margin: '0 0 10px', fontSize: 15 }}>性格偏好珍寶（送對性格好感暴漲！）</h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
@@ -1599,11 +1739,8 @@ export default function App() {
                   <button onClick={() => handleBuyPill('pill_pojing', 120)}>買 1 顆（120 仙晶）</button>
                 </div>
               </div>
-            </div>
-          )}
+              <hr style={{ margin: '18px 0', border: 'none', borderTop: '1px solid var(--border)' }} />
 
-          {activeTab === 'wardrobe' && (
-            <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
                 <h3 style={{ margin: 0, fontSize: 15 }}>霓裳閣（自穿加魅力，或贈與 NPC 當場換裝！）</h3>
                 <div style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -1700,37 +1837,32 @@ export default function App() {
             </div>
           )}
 
-          {activeTab === 'missions' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {game.missions.map((m) => (
-                <div
-                  key={m.id}
-                  style={{
-                    border: '1px solid var(--border)',
-                    borderRadius: 8,
-                    padding: 12,
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    background: m.completed ? '#efe8db' : '#fdfaf4',
-                  }}
-                >
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: 14 }}>{m.title}</div>
-                    <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 3 }}>{m.desc}</div>
-                    <div style={{ fontSize: 12, marginTop: 5 }}>
-                      獎勵：仙晶 +{m.rewardStones}、修為 +{m.rewardExp}、丹道 +{m.rewardAlchemy}
-                    </div>
-                  </div>
-                  <button
-                    className="btn-primary"
-                    disabled={m.completed}
-                    onClick={() => handleMission(m.id)}
-                  >
-                    {m.completed ? '已辦妥' : '承接 (-1)'}
+          {activeTab === 'settings' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 12, background: '#faf5eb' }}>
+                <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>存檔與雲端同步設定</h3>
+                <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginBottom: 10 }}>
+                  本機存檔會自動保存進度；您也可以隨時匯出 JSON 備份，或登入雲端帳號跨裝置同步。
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button onClick={handleExportJson}>匯出存檔 JSON</button>
+                  <button onClick={() => setShowAuthModal(true)}>
+                    {user ? '管理雲端帳號' : '登入 / 註冊雲端存檔'}
                   </button>
                 </div>
-              ))}
+              </div>
+              <div style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 12, background: '#fdfaf4' }}>
+                <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>角色外觀與名號</h3>
+                <button
+                  onClick={() => {
+                    setDraftPlayerName(game.player.name);
+                    setNameInputError('');
+                    setShowCustomizeModal(true);
+                  }}
+                >
+                  更名 / 調整仙姿
+                </button>
+              </div>
             </div>
           )}
         </section>
@@ -1843,7 +1975,7 @@ export default function App() {
                     className={`npc-card ${isSel ? 'selected' : ''}`}
                     onClick={() => {
                       setSelectedNpcId(npc.id);
-                      setActiveTab('travel');
+                      setActiveTab('explore');
                       setLastDialogue('');
                       setShowRoster(false);
                     }}
