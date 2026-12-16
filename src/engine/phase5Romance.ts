@@ -417,8 +417,17 @@ export function addFamilyChild(
 export function stepPhase5RomanceMonth(sys: Phase5RomanceSystem, world: Phase2World): number {
   let triggered = 0;
   const activeThreads = Object.values(sys.threads).filter((t) => t.type !== '斷緣' && t.strength >= 30);
+  if (activeThreads.length === 0) return 0;
 
-  for (const thread of activeThreads.slice(0, 6)) {
+  // 按月輪替取最多 6 條紅線參與演化，確保第 7 條及後續新增紅線不會長期飢餓
+  const batchSize = Math.min(6, activeThreads.length);
+  const startOffset = ((Math.max(1, world.celestialMonth) - 1) * batchSize) % activeThreads.length;
+  const selectedThreads: RedThread[] = [];
+  for (let i = 0; i < batchSize; i += 1) {
+    selectedThreads.push(activeThreads[(startOffset + i) % activeThreads.length]);
+  }
+
+  for (const thread of selectedThreads) {
     const lifeA = world.registry.lives[thread.lifeAId];
     const lifeB = world.registry.lives[thread.lifeBId];
     if (!lifeA || !lifeB || lifeA.status !== '存續' || lifeB.status !== '存續') continue;

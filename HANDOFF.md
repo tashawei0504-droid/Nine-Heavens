@@ -7,10 +7,10 @@
 - **完成任務（對照 GAME_DESIGN.md Q08 & Q14）**：
   1. **動態八類紅線與九種權限操作**（`src/types/phase5.ts`、`src/engine/phase5Romance.ts`）：實作正緣／桃花緣／孽緣／夙世緣／單相思／未了緣／斷緣／偽緣與查緣／牽線／強緣／弱緣／斷緣／續緣／移緣／藏緣／共劫；嚴格遵守「牽線不強制感情」「斷緣不清除現有六維感情」「合法／違法干預皆留不可覆寫之可追溯因果與姻緣簿／鬼市密報」。
   2. **情感自主與家庭血緣**（`src/engine/phase5Romance.ts`）：`isOrientationCompatible` 嚴守不為攻略改取向；`proposePartnership` 支援凡間婚姻／天界道侶／聯姻／秘密伴侶／姻緣契約／非正式伴侶且允許拒絕，凡間婚姻不自動轉天界道侶；`breakupPartnership` 保留歷史與血緣子女；`addFamilyChild` 支援生育／靈胎／收養並建立血緣關係。
-  3. **統一世界與存檔整合**（`src/types/game.ts`、`src/engine/simulation.ts`、`src/engine/saveManager.ts`、`src/components/Phase3GossipPanel.tsx`、`src/App.tsx`）：開局預先播種紅線、月度推進自主演化感情與結緣八卦；名冊「姻緣」分頁即時呈現公開紅線與牽引度；舊存檔缺 `romanceSystem` 時遷移前自動備份原文並補齊。
+  3. **統一世界與存檔整合＋紅線月度輪替（回應 `#issuecomment-7764966295`）**（`src/types/game.ts`、`src/engine/simulation.ts`、`src/engine/saveManager.ts`、`src/engine/phase5Romance.ts`、`src/components/Phase3GossipPanel.tsx`、`src/App.tsx`）：已合併 Phase 4 `0089032`（舊版 27 職位備份＋`npcSeeded` 一次性初始化），並將 `stepPhase5RomanceMonth` 改為依月輪替批次處理紅線，避免第 7 條及後續新增紅線長期飢餓。
 - **變更檔案**：`src/types/phase5.ts`、`src/engine/phase5Romance.ts`、`src/engine/phase5Romance.test.ts`、`src/types/game.ts`、`src/engine/simulation.ts`、`src/engine/saveManager.ts`、`src/components/Phase3GossipPanel.tsx`、`src/App.tsx`、`TASKS.md`、`HANDOFF.md`。
 - **測試指令及實際結果**：
-  - `npx vitest run src`：**通過**（64 files / 444 tests passed，含 `src/engine/phase5Romance.test.ts` 3/3、`src/engine/phase4Offices.test.ts` 5/5、`src/App.integration.test.tsx` 21/21）。
+  - `npx vitest run src`：**通過**（81 files / 566 tests passed，含 `src/engine/phase5Romance.test.ts` 4/4、`src/engine/phase4Offices.test.ts` 5/5、`src/App.integration.test.tsx` 22/22）。
   - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
 - **下一步**：待 ChatGPT / Codex-QA 覆核及製作人確認合併至 `main`，後續可依 ROADMAP.md 推進 Phase 6（歷劫、凡間人生、死亡、輪迴）。
 

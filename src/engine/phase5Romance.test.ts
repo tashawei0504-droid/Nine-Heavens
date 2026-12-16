@@ -145,4 +145,40 @@ describe('Phase 5 紅線、姻緣、家庭與因果連續', () => {
     expect(Object.values(romanceSys.families).some((f) => f.partnershipType === '天界道侶')).toBe(true);
     expect(world.intels.some((i) => i.summary.includes('【喜訊】'))).toBe(true);
   });
+
+  it('超過 6 條紅線時採月度輪替，第 7 條新增紅線也能參與自主情感演化', () => {
+    const world = createPhase2World(20261216, { coreCount: 16, generalCount: 10 });
+    const romanceSys = createPhase5RomanceSystem();
+    const officeSys = createPhase4OfficeSystem();
+    seedInitialRedThreads(romanceSys, world);
+    expect(Object.keys(romanceSys.threads).length).toBe(6);
+
+    // 額外新增第 7 條紅線（core 第 13 與 第 14 位）
+    const coreIds = Object.entries(world.tiers)
+      .filter(([, tier]) => tier === 'core')
+      .map(([id]) => id);
+    const seventhA = coreIds[12];
+    const seventhB = coreIds[13];
+    const actorId = coreIds[14];
+    world.registry.lives[seventhA].orientation = '皆可';
+    world.registry.lives[seventhB].orientation = '皆可';
+    expect(applyEntryOffice(officeSys, actorId, 'yinyuan').ok).toBe(true);
+    const tied7 = performRedThreadAction(romanceSys, world, officeSys, actorId, {
+      action: '牽線',
+      lifeAId: seventhA,
+      lifeBId: seventhB,
+      threadType: '正緣',
+    });
+    expect(tied7.ok).toBe(true);
+    expect(Object.keys(romanceSys.threads).length).toBe(7);
+
+    const before = getDirectedEmotion(world.registry, seventhA, seventhB).admiration;
+    // 連續推進 2 個月，第 7 條必被輪替選中並提升愛慕
+    world.celestialMonth = 1;
+    stepPhase5RomanceMonth(romanceSys, world);
+    world.celestialMonth = 2;
+    stepPhase5RomanceMonth(romanceSys, world);
+    const after = getDirectedEmotion(world.registry, seventhA, seventhB).admiration;
+    expect(after).toBeGreaterThan(before);
+  });
 });
