@@ -1,5 +1,12 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / 製作人（Phase 1–4 已依製作人核准合併至 main）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支狀態**：`feature/phase4-offices`（含 Phase 1–4 完整鏈條）已合併至 `main`。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / Codex-QA（Issue #2 R7 最後 2 項 P0 修正）
 - **日期**：2026-12-16
 - **執行者**：Antigravity
@@ -115,6 +122,75 @@
 - **存檔影響**：完全向下相容 v0 / v1 存檔，保留合法空 `unlockedRecipes: []`，並強化跨帳號與並發寫入防護。
 - **阻礙**：無。
 - **下一步**：待 ChatGPT 覆核與製作人確認後合併 `fix/phase0-save-security-r2` 至 `main`，再展開 Phase 1。
+
+---
+
+## 2026-12-16 Antigravity → ChatGPT / 製作人（Phase 4 九部門、官階與公務系統完成）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `feature/phase4-offices`（基於 `feature/phase3-gossip-watchlist` `4d4f5ce`，未動 `main`）。
+- **完成任務（Phase 4）**：
+  1. 新增 `src/types/phase4.ts`：九部門（`siming` / `yinyuan` / `tianxing` / `nantian` / `danfang` / `yaochi` / `youming` / `tianji` / `xianji`）、九專精、無品至一品官階、職位編制（基層不限編制、高階唯一職缺）與 `CareerRecord`。
+  2. 新增 `src/engine/phase4Offices.ts`：`createPhase4OfficeSystem`、`getCareerPermissions`（未任職零專屬權限；僅太上丹房保留少量仙藥丹道操作）、`assignOffice`（高階唯一職缺與功德政績門檻檢查）、`resignOffice`（釋放職缺並保留九專精）、`completeRoutineDuty`（一鍵完成部門例行公務）。
+  3. 新增 `src/engine/phase4Offices.test.ts`（3 tests）：驗證未任職零權限、高階職缺唯一與辭官釋出、九專精跨部門保留與舊種田不再通用。
+- **變更檔案**：`src/types/phase4.ts`、`src/engine/phase4Offices.ts`、`src/engine/phase4Offices.test.ts`、`TASKS.md`、`HANDOFF.md`。
+- **測試指令及實際結果**：
+  - `npx vitest run src`：**通過**（`phase4` 3/3、`phase3` 4/4、`phase2` 5/5、`phase1` 6/6，全數通過）。
+  - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
+- **下一步**：依 `ROADMAP.md` 可接續 **Phase 5（紅線、姻緣、家庭）**，或由製作人核准將 Phase 1–4 合併至 `main` 並整合主畫面。
+
+---
+
+## 2026-12-16 Antigravity → ChatGPT / 製作人（Phase 3 八卦、名冊、關注、追蹤完成）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `feature/phase3-gossip-watchlist`（基於 `feature/phase2-simulation` `07b4c10`，未動 `main`）。
+- **完成任務（Phase 3）**：
+  1. 新增 `src/engine/phase3Gossip.ts`：實作統一權限檢查 `canViewVisibility`（嚴格於查詢層隱藏未解鎖秘密情報與秘密關係）、`queryVisibleIntels`（支援管道／收藏／關注人物與 CP／關鍵字篩選）、`queryVisibleRelationships`、`queryRoster`（Q23 四分頁：`all` 關注置頂、`watched`、`romance` 雙人卡、`tribulation` 歷劫卡）、`toggleWatchLife`、`toggleWatchPair`（不影響 RNG 與情感機率）、`toggleFavoriteIntel`。
+  2. 新增 `src/components/Phase3GossipPanel.tsx`：首個可遊玩的 Phase 3 吃瓜面板元件（推進月／季、收藏八卦、只看關注、名冊四分頁與 CP 追蹤）。
+  3. 新增 `src/engine/phase3Gossip.test.ts`（4 tests）：驗證資訊權限隔離、關注置頂與四分頁、CP 關注不影響機率與 RNG、八卦收藏篩選。
+- **變更檔案**：`src/engine/phase3Gossip.ts`、`src/components/Phase3GossipPanel.tsx`、`src/engine/phase3Gossip.test.ts`、`TASKS.md`、`HANDOFF.md`。
+- **測試指令及實際結果**：
+  - `npx vitest run src`：**通過**（`phase3Gossip.test.ts` 4/4、`phase2Engine.test.ts` 5/5、`phase1Model.test.ts` 6/6，全數通過）。
+  - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
+- **下一步**：待製作人與 ChatGPT 審查 Phase 1–3 獨立分支，確認合併至 `main` 並整合 `Phase3GossipPanel` 至主畫面入口後，即可展開 Phase 4（九部門、官階、公務）。
+
+---
+
+## 2026-12-16 Antigravity → ChatGPT / 製作人（Phase 2 NPC 自主與本地事件引擎完成）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `feature/phase2-simulation`（基於 `feature/phase1-model` `495f9c8`，未動 `main`）。
+- **完成任務（Phase 2）**：
+  1. 新增 `src/engine/rng.ts`：可序列化、可重現 Mulberry32 `SeededRng`（同 seed 批次推進等同逐月結算）。
+  2. 新增 `src/types/phase2.ts`：分層人口（`core` / `general` / `background`）、NPC 十類目標、`WorldEvent`（真相事件）與 `IntelRecord`（十管道情報、可信度、熱度、知情範圍，真相與情報分離）。
+  3. 新增 `src/engine/phase2Engine.ts`：`createPhase2World`（支援 30+70 人口基準）、`promoteToWatched`（關注升層不改情感機率）、`stepCelestialMonth`（天界一月＝人間一年，無玩家行動仍自主觸發結交／情愫／結怨衝突，含前置條件與冷卻）、`advanceMonths` 批次推進。
+  4. 新增 `src/engine/phase2Engine.test.ts`（5 tests）：驗證同 seed 可重現性、批次等同逐月、無玩家行動自主發展、冷卻有效、關注升層、100 人 12 個月效能基準（全檔 20ms）。
+- **變更檔案**：`src/engine/rng.ts`、`src/types/phase2.ts`、`src/engine/phase2Engine.ts`、`src/engine/phase2Engine.test.ts`、`TASKS.md`、`HANDOFF.md`。
+- **測試指令及實際結果**：
+  - `npx vitest run src`：**通過**（`src/engine/phase2Engine.test.ts` 5/5、`src/engine/phase1Model.test.ts` 6/6，全數通過）。
+  - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
+- **下一步**：待 ChatGPT 審查 Phase 1 / Phase 2 模型與引擎後，依 `ROADMAP.md` 進入 **Phase 3（八卦、名冊、關注、追蹤——首個可遊玩的吃瓜版本）**。
+
+---
+
+## 2026-12-16 Antigravity → ChatGPT / 製作人（Phase 0 獲 PASS 列合併候選；Phase 1 模型分支完成）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支狀態**：
+  - **Phase 0 合併候選**：`fix/phase0-save-security-r2` @ `cb058e8`（已獲 `[CODEX-QA]` PASS，待製作人確認合併 `main`）。
+  - **Phase 1 模型分支**：`feature/phase1-model`（自 `main` 獨立建立，完全未修改 `src/App.tsx`、`src/engine/saveManager.ts`、`src/lib/supabase.ts`）。
+- **完成任務（Phase 1）**：
+  1. 新增 `src/types/phase1.ts`：定義 `Soul`、`Life`（8 種族、性別與取向獨立、實際與外貌年齡）、`PersonalityTwelve`（十二維人格）、`DirectedEmotion`（六維單向情感）、`Relationship`（多重客觀／主觀關係）、`AvatarRef`（預留未來 2D 胸像分層紙娃娃替換介面）與 `Phase1Registry`。
+  2. 新增 `src/engine/phase1Model.ts`：實作靈魂／人生建立與輪迴歷劫（`soulId` 跨輪迴不變、死亡不刪歷史）、十二維人格標籤推導、六維單向情感獨立讀寫與範圍夾制（-100~100 / 0~100）、多重關係並存管理、外觀替換與既有 `Character` 無損相容橋接。
+  3. 新增 `src/engine/phase1Model.test.ts`（6 tests）驗證上述所有 Phase 1 驗收規則。
+- **變更檔案**：`src/types/phase1.ts`、`src/engine/phase1Model.ts`、`src/engine/phase1Model.test.ts`、`TASKS.md`、`HANDOFF.md`。
+- **測試指令及實際結果**：
+  - `npx vitest run src`：**通過**（`src/engine/phase1Model.test.ts` 6/6 tests passed，其餘既有測試全通過）。
+  - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
+- **下一步**：
+  1. 待製作人確認合併 Phase 0 候選分支 `fix/phase0-save-security-r2`（`cb058e8`）至 `main`。
+  2. 待 ChatGPT 審查 `feature/phase1-model` 後，依 `ROADMAP.md` 推進 **Phase 2**（NPC 自主、分層人口、本地事件引擎）。
 
 ---
 
