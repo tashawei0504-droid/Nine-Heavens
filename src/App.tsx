@@ -1559,6 +1559,55 @@ export default function App() {
                   </div>
                 </div>
               )}
+              {/* 我的仙居訪客區：平常無人作客時保持空白，僅在有 NPC 來作客時顯示 */}
+              {activeTab === 'residence' && (() => {
+                const visitors = game.npcs.filter((n) => (n.location ?? 'siming') === 'residence');
+                if (visitors.length === 0) return null;
+                return (
+                  <div
+                    style={{
+                      border: '1px solid var(--border)',
+                      borderRadius: 8,
+                      padding: 12,
+                      background: '#faf5eb',
+                    }}
+                  >
+                    <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>
+                      目前在仙居作客的仙君（點擊開啟詳情）：
+                    </div>
+                    <div className="npc-grid">
+                      {visitors.map((npc) => (
+                        <div
+                          key={npc.id}
+                          className={`npc-card ${selectedNpc?.id === npc.id ? 'selected' : ''}`}
+                          onClick={() => {
+                            setSelectedNpcId(npc.id);
+                            setShowNpcHistory(false);
+                            setLastDialogue('');
+                            setShowNpcDetailModal(true);
+                          }}
+                        >
+                          <AvatarSvg genes={npc.avatar} gender={npc.gender} size={52} />
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontWeight: 700, fontSize: 13.5 }}>
+                              {npc.name}{' '}
+                              <span style={{ color: npc.gender === 'male' ? '#3a6289' : '#a63434' }}>
+                                {npc.gender === 'male' ? '♂' : '♀'}
+                              </span>
+                            </div>
+                            <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                              {npc.sect}・{npc.title}
+                            </div>
+                            <div style={{ marginTop: 3 }}>
+                              <span className="tag tag-red">{npc.immortalStatus}</span>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
               {/* 三界探索地點切換與地點人物（僅於三界探索顯示；我的仙居不顯示重複洞府區與常駐角色卡） */}
               {activeTab === 'explore' && (
                 <>
