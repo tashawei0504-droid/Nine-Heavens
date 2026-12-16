@@ -2,7 +2,12 @@
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createSaveEnvelope, parseAndMigrateSave, STORAGE_KEY } from './engine/saveManager';
+import {
+  createSaveEnvelope,
+  parseAndMigrateSave,
+  PRE_MIGRATION_BACKUP_KEY,
+  STORAGE_KEY,
+} from './engine/saveManager';
 import { createInitialGameState } from './engine/simulation';
 
 type AuthCallback = (event: string, session: { user: { id: string; email: string } } | null) => void;
@@ -983,12 +988,14 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     // 不可有直接「晉升主官」按鈕
     expect(findButtonByText(container, '晉升主官')).toBeUndefined();
 
-    // 辦理公務應消耗 1 點行動點
+    // 辦理公務應消耗 1 點行動點（直接斷言行動點 3 -> 2）
+    expect(container.textContent).toContain('行動點：3 / 3');
     const dutyBtn = findButtonByText(container, '辦理公務：');
     expect(dutyBtn).toBeDefined();
     await act(async () => {
       dutyBtn!.click();
     });
+    expect(container.textContent).toContain('行動點：2 / 3');
     expect(container.textContent).toContain('政績：12');
 
     // 切去「人物名冊」再切回「仙官公務」，政績與官職必須完整保留
@@ -1000,5 +1007,45 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
       officeTab!.click();
     });
     expect(container.textContent).toContain('政績：12');
+  });
+
+  it('[UX-4] 舊版 v1（天元 1 年 8 月且缺新欄位）載入前備份原文、略過導引，且主曆與三界曆同步 8→9', async () => {
+    const legacyState = createInitialGameState('舊檔仙君');
+    legacyState.year = 1;
+    legacyState.month = 8;
+    const legacyRecord = { ...legacyState } as Record<string, unknown>;
+    delete legacyRecord.worldV2;
+    delete legacyRecord.watchlist;
+    delete legacyRecord.officeSystem;
+    delete legacyRecord.onboardingDone;
+    delete legacyRecord.pendingPromotion;
+
+    const rawLegacyEnvelope = JSON.stringify({
+      schemaVersion: 1,
+      savedAt: '2026-12-15T00:00:00.000Z',
+      ownerUserId: null,
+      state: legacyRecord,
+    });
+    localStorage.setItem(STORAGE_KEY, rawLegacyEnvelope);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    // 舊檔不顯示新局導引、遷移前原文必須備份至 PRE_MIGRATION_BACKUP_KEY
+    expect(container.querySelector('[data-testid="onboarding-card"]')).toBeNull();
+    expect(localStorage.getItem(PRE_MIGRATION_BACKUP_KEY)).toBe(rawLegacyEnvelope);
+    // 主曆與三界曆皆為第 8 月
+    expect(container.textContent).toContain('天元 1 年 8 月');
+    expect(container.textContent).toContain('天界第 8 月');
+
+    // 結算下月後兩曆同步推進為 9
+    const nextMonthBtn = findButtonByText(container, '結算下月');
+    expect(nextMonthBtn).toBeDefined();
+    await act(async () => {
+      nextMonthBtn!.click();
+    });
+    expect(container.textContent).toContain('天元 1 年 9 月');
+    expect(container.textContent).toContain('天界第 9 月');
   });
 });

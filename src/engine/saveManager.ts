@@ -124,6 +124,19 @@ function migrateCharacter(raw: Partial<Character>, isPlayer: boolean): Character
  * 避免私密金鑰被持久化至本機 localStorage 或 Supabase 雲端資料庫。
  */
 export function sanitizeGameState(state: GameState): GameState {
+  const safeYear = typeof state.year === 'number' && state.year >= 1 ? Math.floor(state.year) : 1;
+  const safeMonth = typeof state.month === 'number' && state.month >= 1 ? Math.floor(state.month) : 1;
+  const elapsedCelestialMonths = Math.max(1, (safeYear - 1) * 12 + safeMonth);
+
+  const worldV2 =
+    state.worldV2 ??
+    (() => {
+      const w = createPhase2World(20261216, { coreCount: 30, generalCount: 70 });
+      w.celestialMonth = elapsedCelestialMonths;
+      w.mortalYearsElapsed = Math.max(0, elapsedCelestialMonths - 1);
+      return w;
+    })();
+
   return {
     ...state,
     gifts: state.gifts && typeof state.gifts === 'object' ? state.gifts : {},
@@ -137,7 +150,7 @@ export function sanitizeGameState(state: GameState): GameState {
     missions: Array.isArray(state.missions) ? state.missions : [],
     chronicle: Array.isArray(state.chronicle) ? state.chronicle : [],
     pendingEvent: state.pendingEvent ?? null,
-    worldV2: state.worldV2 ?? createPhase2World(20261216, { coreCount: 30, generalCount: 70 }),
+    worldV2,
     watchlist: state.watchlist ?? createEmptyWatchlist(),
     officeSystem: state.officeSystem ?? createPhase4OfficeSystem(),
     // 舊檔缺少 onboardingDone 時預設為 true，絕不強制重開引導
@@ -210,6 +223,14 @@ export function parseAndMigrateSave(rawInput: string | unknown): ParseSaveResult
       npcs: migratedNpcs,
     });
 
+    const missingUnifiedFields =
+      rawState.worldV2 === undefined ||
+      rawState.watchlist === undefined ||
+      rawState.officeSystem === undefined ||
+      rawState.onboardingDone === undefined ||
+      rawState.pendingPromotion === undefined;
+    const isMigrated = sourceVersion < CURRENT_SCHEMA_VERSION || missingUnifiedFields;
+
     return {
       ok: true,
       envelope: {
@@ -218,7 +239,7 @@ export function parseAndMigrateSave(rawInput: string | unknown): ParseSaveResult
         ownerUserId,
         state: merged,
       },
-      migratedFromVersion: sourceVersion < CURRENT_SCHEMA_VERSION ? sourceVersion : null,
+      migratedFromVersion: isMigrated ? sourceVersion : null,
     };
   } catch (err) {
     return {
