@@ -7,10 +7,10 @@
 - **完成任務（對照 GAME_DESIGN.md Q05 & Q15）**：
   1. **八類歷劫與七大關鍵節點引擎**（`src/types/phase6.ts`、`src/engine/phase6Tribulation.ts`）：支援情／親緣／權勢／生死／心魔／因果／富貴／複合八類劫數與七類觸發來源；按「出生→童年→少年→成年→晚年→死亡→歸位」推進。
   2. **跨人生可追溯與多人共劫**（`src/engine/phase6Tribulation.ts`）：下凡時透過 `createNextLifeForSoul` 於同 `soulId` 建立獨立凡間 `lifeId` 並封存天界記憶，支援多人共劫；死亡時以 `markLifeDeceased` 封存凡世歷史；歸位後依結果與性格計算凡間記憶保留；劫敗「延長輪迴」可於同一靈魂再啟下一世，`getSoulLineage` 完整追溯跨世譜系。
-  3. **統一世界、舊檔保護與名冊「渡劫」分頁**（`src/types/game.ts`、`src/engine/simulation.ts`、`src/engine/saveManager.ts`、`src/components/Phase3GossipPanel.tsx`、`src/App.tsx`）：開局預先播種 2 樁進行中歷劫（含多人共劫），月度推進同步推進凡世節點並產出「司命簿／幽冥輪迴簿」情報；舊檔缺 `tribulationSystem` 時遷移前先備份原文至 `PRE_MIGRATION_BACKUP_KEY` 再補齊。
+  3. **統一世界、舊檔保護與時間比例修正（回應 `#issuecomment-7766730566` P1）**（`src/types/game.ts`、`src/engine/simulation.ts`、`src/engine/saveManager.ts`、`src/engine/phase6Tribulation.ts`、`src/components/Phase3GossipPanel.tsx`、`src/App.tsx`）：開局預先播種 2 樁進行中歷劫（含多人共劫）；`stepPhase6TribulationMonth` 將每月增齡（+1 歲＝人間 1 年）與關鍵節點門檻（8/16/28/62/76 歲）分離，死亡後不再增齡並於次月歸位；舊檔缺 `tribulationSystem` 時遷移前先備份原文至 `PRE_MIGRATION_BACKUP_KEY` 再補齊。
 - **變更檔案**：`src/types/phase6.ts`、`src/engine/phase6Tribulation.ts`、`src/engine/phase6Tribulation.test.ts`、`src/types/game.ts`、`src/engine/simulation.ts`、`src/engine/saveManager.ts`、`src/components/Phase3GossipPanel.tsx`、`src/App.tsx`、`TASKS.md`、`HANDOFF.md`。
 - **測試指令及實際結果**：
-  - `npx vitest run src`：**通過**（91 files / 632 tests passed，含 `src/engine/phase6Tribulation.test.ts` 3/3、`src/App.integration.test.tsx` 22/22）。
+  - `npx vitest run src`：**通過**（101 files / 698 tests passed，含 `src/engine/phase6Tribulation.test.ts` 3/3 驗證 Q06 6 月=6 歲、8 歲童年、76 歲死亡不再增齡次月歸位）。
   - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
 - **下一步**：請 ChatGPT / Codex-QA 覆核 `feature/phase6-tribulation-reincarnation`，待製作人確認後再合併至 `main`。
 

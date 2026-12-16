@@ -358,14 +358,38 @@ export function seedInitialTribulations(sys: Phase6TribulationSystem, world: Pha
 }
 
 /**
- * 月度推進所有進行中之歷劫（天界一月＝人間一年，按關鍵節點推進）
+ * 月度推進所有進行中之歷劫（嚴格遵守 Q06：天界一月＝人間一年）：
+ * - 每月增齡與關鍵節點分離：未死亡前每月 +1 歲，僅在達年齡門檻（8/16/28/62/76）時觸發對應關鍵節點
+ * - 死亡後不再增齡，於次月進入「歸位」（或觸發延長輪迴從 0 歲新生起算）
  */
 export function stepPhase6TribulationMonth(sys: Phase6TribulationSystem, world: Phase2World): number {
   let advanced = 0;
   const activeRecords = Object.values(sys.records).filter((r) => r.outcome === '進行中');
+
   for (const rec of activeRecords) {
-    const res = advanceTribulationStage(sys, world, rec.tribulationId);
-    if (res.ok) advanced += 1;
+    // 已死亡待歸位：不再增齡，直接結算歸位或延長輪迴
+    if (rec.stage === '死亡') {
+      const res = advanceTribulationStage(sys, world, rec.tribulationId);
+      if (res.ok) advanced += 1;
+      continue;
+    }
+
+    // 正常成長：天界一月 = 人間一年（+1 歲）
+    rec.mortalAge += 1;
+    const mortalLife = world.registry.lives[rec.mortalLifeId];
+    if (mortalLife) {
+      mortalLife.age = rec.mortalAge;
+      mortalLife.apparentAge = rec.mortalAge;
+    }
+
+    // 檢查是否達到下一關鍵節點之年齡門檻
+    const currentIdx = MORTAL_STAGE_ORDER.indexOf(rec.stage);
+    const nextStage = MORTAL_STAGE_ORDER[currentIdx + 1];
+    if (nextStage && nextStage !== '歸位' && rec.mortalAge >= STAGE_MORTAL_AGE[nextStage]) {
+      const res = advanceTribulationStage(sys, world, rec.tribulationId);
+      if (res.ok) advanced += 1;
+    }
   }
+
   return advanced;
 }

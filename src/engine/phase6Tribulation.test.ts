@@ -85,16 +85,48 @@ describe('Phase 6 歷劫、凡間人生、死亡與跨世輪迴', () => {
     expect(world.intels.some((i) => i.channel === '幽冥輪迴簿')).toBe(true);
   });
 
-  it('世界初始化預先播種進行中歷劫，且月度演化可自動推進並歸位', () => {
+  it('嚴格遵守 Q06（天界一月＝人間一年）：6 個月為 6 歲，達門檻才觸發節點，76 歲死亡不再增齡並於次月歸位', () => {
     const world = createPhase2World(20261216, { coreCount: 10, generalCount: 10 });
     const tribSys = createPhase6TribulationSystem();
     seedInitialTribulations(tribSys, world);
-    expect(Object.keys(tribSys.records).length).toBeGreaterThanOrEqual(2);
+    const records = Object.values(tribSys.records);
+    expect(records.length).toBeGreaterThanOrEqual(2);
 
+    const first = records[0];
+    expect(first.mortalAge).toBe(0);
+    expect(first.stage).toBe('出生');
+
+    // 推進 6 個天界月 -> 凡世必為 6 歲，仍在出生階段、尚未死亡
     for (let m = 0; m < 6; m += 1) {
       world.celestialMonth += 1;
       stepPhase6TribulationMonth(tribSys, world);
     }
-    expect(Object.values(tribSys.records).every((r) => r.outcome !== '進行中')).toBe(true);
+    expect(first.mortalAge).toBe(6);
+    expect(first.stage).toBe('出生');
+    expect(first.outcome).toBe('進行中');
+
+    // 再推進 2 個月（累計第 8 年）-> 達童年門檻（8 歲）
+    for (let m = 0; m < 2; m += 1) {
+      world.celestialMonth += 1;
+      stepPhase6TribulationMonth(tribSys, world);
+    }
+    expect(first.mortalAge).toBe(8);
+    expect(first.stage).toBe('童年');
+
+    // 再推進 68 個月（累計第 76 年）-> 達死亡門檻（76 歲）
+    for (let m = 0; m < 68; m += 1) {
+      world.celestialMonth += 1;
+      stepPhase6TribulationMonth(tribSys, world);
+    }
+    expect(first.mortalAge).toBe(76);
+    expect(first.stage).toBe('死亡');
+    expect(first.outcome).toBe('進行中');
+
+    // 次月（第 77 個月）-> 死亡後不再增齡（維持 76 歲）並正式歸位
+    world.celestialMonth += 1;
+    stepPhase6TribulationMonth(tribSys, world);
+    expect(first.mortalAge).toBe(76);
+    expect(first.stage).toBe('歸位');
+    expect(first.outcome).not.toBe('進行中');
   });
 });
