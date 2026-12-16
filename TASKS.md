@@ -16,5 +16,6 @@
 - [x] 可玩性與 UX 架構整合修正（回應 ChatGPT `#issuecomment-7760586426`）：於獨立分支 `fix/playable-ux-integration`（`cb96d2a`）完成 4 項整合與舊 v1 遷移保護，獲 `[CODEX-QA]` PASS，待製作人核准合併至 `main`。
 - [x] Phase 4 完整十階逐級升遷鏈與 NPC 官職聯動：於獨立分支 `feature/phase4-full-promotion`（`d600183`）補齊九部門十階編制（無品→九品→八品→…→一品）、跨部門平調不跳階、舊檔職位自動補齊、以及核心 NPC 預先任職與月度考評晉升天庭公報聯動，`phase4Offices.test.ts` 5/5、`App.integration.test.tsx` 21/21 與 `npm run build` 全數通過。
 - [x] Phase 5（紅線、姻緣、家庭——情感自主與因果連續）：於獨立分支 `feature/phase5-red-thread-family`（`8f90316`）完成並獲 `[CODEX-QA]` PASS，已依製作人核准快進合併至 `main`。
-- [x] Phase 6（歷劫、凡間人生、死亡、輪迴——跨人生可追溯）：於獨立分支 `feature/phase6-tribulation-reincarnation` 建立八類歷劫、七類觸發來源、七大關鍵節點（出生→童年→少年→成年→晚年→死亡→歸位）、獨立凡間 `lifeId` 共享 `soulId`、封存天界記憶、多人共劫、失敗延長輪迴重啟新世與跨人生譜系追溯，並整合至 `GameState`、舊存檔遷移保護與名冊「渡劫」分頁；`phase6Tribulation.test.ts` 3/3、`App.integration.test.tsx` 22/22 與 `npm run build` 全數通過。
+- [x] Phase 6（歷劫、凡間人生、死亡、輪迴——跨人生可追溯）：於獨立分支 `feature/phase6-tribulation-reincarnation`（`b1e4cef`）完成並獲 `[CODEX-QA]` PASS，已依製作人核准快進合併至 `main`。
+- [x] Phase 7（天規、刑罰、經濟、節慶——事件連動）：於獨立分支 `feature/phase7-law-economy-festival` 建立九類天規違規與五級天刑（真相與證據分離支援冤案／翻案，三級刑罰撤職聯動強制下凡歷劫）、四幣別經濟（官職月俸＋生活水準自動扣款＋收支帳本）與年度／十年定期節慶（新歲、上元、七夕、中元、述職、十年蟠桃盛宴）事件連動，並整合至 `GameState` 與舊存檔遷移保護；`phase7Governance.test.ts` 3/3、`App.integration.test.tsx` 22/22 與 `npm run build` 全數通過。
 - [ ] 後續階段依 ROADMAP.md，不同 AI 不得同時修改同一核心檔案而不協調。

@@ -18,6 +18,10 @@ import {
   stepPhase6TribulationMonth,
 } from './phase6Tribulation';
 import {
+  createPhase7GovernanceSystem,
+  stepPhase7GovernanceMonth,
+} from './phase7Governance';
+import {
   Character,
   ChronicleCategory,
   ChronicleEntry,
@@ -140,6 +144,7 @@ export function createInitialGameState(playerName = '雲知微'): GameState {
   seedInitialRedThreads(romanceSystem, worldV2);
   const tribulationSystem = createPhase6TribulationSystem();
   seedInitialTribulations(tribulationSystem, worldV2);
+  const governanceSystem = createPhase7GovernanceSystem();
 
   const state: GameState = {
     year: 1,
@@ -175,6 +180,7 @@ export function createInitialGameState(playerName = '雲知微'): GameState {
     officeSystem,
     romanceSystem,
     tribulationSystem,
+    governanceSystem,
     onboardingDone: false,
     pendingPromotion: null,
     aiSettings: {
@@ -363,6 +369,22 @@ export function advanceMonth(prev: GameState): GameState {
     seedInitialTribulations(next.tribulationSystem, next.worldV2);
   }
   stepPhase6TribulationMonth(next.tribulationSystem, next.worldV2);
+
+  // 月度天規經濟與節慶結算（Phase 7）
+  if (!next.governanceSystem) {
+    next.governanceSystem = createPhase7GovernanceSystem();
+  }
+  const govRes = stepPhase7GovernanceMonth(
+    next.governanceSystem,
+    next.worldV2,
+    next.officeSystem,
+    next.year,
+    next.month
+  );
+  next.spiritStones = Math.max(0, next.spiritStones + govRes.economy.net);
+  if (govRes.festival) {
+    addChronicle(next, '奇遇', govRes.festival.type, govRes.festival.summary);
+  }
   if (!next.pendingPromotion) {
     const proposal = evaluateMonthlyPromotion(next.officeSystem, 'life_player');
     if (proposal) {

@@ -4,6 +4,7 @@ import type { Phase4OfficeSystem } from './phase4';
 import type { PromotionProposal } from '../engine/phase4Offices';
 import type { Phase5RomanceSystem } from './phase5';
 import type { Phase6TribulationSystem } from './phase6';
+import type { Phase7GovernanceSystem } from './phase7';
 
 export type Gender = 'female' | 'male';
 
@@ -208,12 +209,13 @@ export interface GameState {
   missions: SectMission[];
   chronicle: ChronicleEntry[];
   pendingEvent: PendingEvent | null;
-  // Phase 1-6 統一整合狀態（向下相容舊存檔）
+  // Phase 1-7 統一整合狀態（向下相容舊存檔）
   worldV2?: Phase2World;
   watchlist?: Watchlist;
   officeSystem?: Phase4OfficeSystem;
   romanceSystem?: Phase5RomanceSystem;
   tribulationSystem?: Phase6TribulationSystem;
+  governanceSystem?: Phase7GovernanceSystem;
   onboardingDone?: boolean;
   pendingPromotion?: PromotionProposal | null;
   aiSettings: {

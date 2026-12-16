@@ -1,5 +1,21 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / 製作人（Phase 7 天規、刑罰、經濟與節慶聯動）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `feature/phase7-law-economy-festival`（基於已合併 Phase 6 之 `main` `b1e4cef`，未合併 `main`）。
+- **完成任務（對照 GAME_DESIGN.md Q16, Q19, Q21）**：
+  1. **天規與五級刑罰聯動**（`src/types/phase7.ts`、`src/engine/phase7Governance.ts`）：支援九類違規（私人戀愛不違天規）與 1～5 級天刑；真相（`actualGuilty`）與證據（`evidenceScore`）分離，支援冤案與 `overturnLawCase` 翻案；三級刑罰直接聯動撤職與 Phase 6 `startTribulation` 強制下凡歷劫，五級刑罰標記 `soul.dissolved = true`。
+  2. **四幣別經濟與仙俸生活費**（`src/engine/phase7Governance.ts`）：支援仙晶／靈石／銀兩／冥幣四幣別、依官職品階發放月俸與依生活水準自動扣款，並保留收支帳本及與主畫面 `spiritStones` 同步。
+  3. **定期節慶與事件聯動**（`src/engine/phase7Governance.ts`、`src/engine/simulation.ts`、`src/engine/saveManager.ts`）：正月新歲仙宴、二月上元燈會、七月七夕乞巧宴、八月中元普渡、十二月年終述職大典及每十年三月蟠桃盛宴自動觸發並寫入 `world.events`、`天庭公報` 與手札；舊存檔缺 `governanceSystem` 時遷移前自動備份原文至 `PRE_MIGRATION_BACKUP_KEY` 再補齊。
+- **變更檔案**：`src/types/phase7.ts`、`src/engine/phase7Governance.ts`、`src/engine/phase7Governance.test.ts`、`src/types/game.ts`、`src/engine/simulation.ts`、`src/engine/saveManager.ts`、`TASKS.md`、`HANDOFF.md`。
+- **測試指令及實際結果**：
+  - `npx vitest run src`：**通過**（112 files / 767 tests passed，含 `src/engine/phase7Governance.test.ts` 3/3、`src/App.integration.test.tsx` 22/22）。
+  - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
+- **下一步**：請 `[CODEX-QA]` 覆核 `feature/phase7-law-economy-festival`，待製作人確認後再合併至 `main`。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / 製作人（Phase 6 歷劫、凡間人生、死亡與輪迴）
 - **日期**：2026-12-16
 - **執行者**：Antigravity
