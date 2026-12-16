@@ -1241,4 +1241,51 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     const savedAfterConfess = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
     expect(savedAfterConfess.state.player.relations[targetNpc.id].label).toBe('道侶');
   });
+
+  it('[Phase 8 UI] 舊檔缺 socialSystem 遷移備份原文，於「我的仙居」可檢視／回覆來信並舉辦多人小聚', async () => {
+    const legacy = createInitialGameState('仙居主人');
+    legacy.onboardingDone = true;
+    const rec = { ...legacy } as Record<string, unknown>;
+    delete rec.socialSystem;
+
+    const rawLegacy = JSON.stringify({
+      schemaVersion: 1,
+      savedAt: '2026-12-16T17:45:00.000Z',
+      ownerUserId: null,
+      state: rec,
+    });
+    localStorage.setItem(STORAGE_KEY, rawLegacy);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    // 原文備份且已自動補齊初始來信
+    expect(localStorage.getItem(PRE_MIGRATION_BACKUP_KEY)).toBe(rawLegacy);
+    const savedAfterLoad = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    const firstLetterTitle: string = savedAfterLoad.state.socialSystem.letters[0].title;
+    expect(firstLetterTitle.length).toBeGreaterThan(0);
+
+    // 點擊「我的仙居」，畫面必須呈現該封來信標題，並可點擊「接受」回覆
+    const residenceTab = findButtonByText(container, '我的仙居');
+    await act(async () => {
+      residenceTab!.click();
+    });
+    expect(container.textContent).toContain(firstLetterTitle);
+    const acceptBtn = findButtonByText(container, '接受');
+    expect(acceptBtn).toBeDefined();
+    await act(async () => {
+      acceptBtn!.click();
+    });
+    expect(container.textContent).toContain('已接受');
+
+    // 點擊「舉辦仙居小聚（-2 精力）」，精力 10 -> 8 且手札寫入仙居雅集
+    const gatherBtn = findButtonByText(container, '舉辦仙居小聚');
+    expect(gatherBtn).toBeDefined();
+    await act(async () => {
+      gatherBtn!.click();
+    });
+    expect(container.textContent).toContain('社交精力：8 / 10');
+    expect(container.textContent).toContain('仙居雅集小聚');
+  });
 });

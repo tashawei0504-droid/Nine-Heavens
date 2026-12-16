@@ -1,5 +1,19 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / 製作人（Phase 8 仙居書信、道侶同居與多人小聚 UI 整合）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `feature/phase8-ui-integration`（基於最新 `main` `60afc80`，未合併 `main`）。
+- **完成任務（對照 ROADMAP.md Phase 8 與 `[CODEX-QA]` `#issuecomment-7775964445`）**：
+  1. **引擎與存檔遷移整合**（`src/types/phase8.ts`、`src/engine/phase8Social.ts`、`src/types/game.ts`、`src/engine/simulation.ts`、`src/engine/saveManager.ts`）：將 `socialSystem` 整合進最新 `main`（含 M01–M23），舊檔缺 `socialSystem` 遷移前備份原文至 `PRE_MIGRATION_BACKUP_KEY` 並播種 1 封初始問候信。
+  2. **「我的仙居」輕量 UI 接入**（`src/App.tsx`）：接入仙居來信檢視與「接受／婉拒／忽略」回覆（`respondToLetter`）、舉辦仙居小聚（`hostGathering`，消耗 2 點社交精力並寫入手札）、邀道侶同住（`inviteCohabitant`），同時維持無訪客時下方訪客區留白、不做家具養成。
+  3. **實際掛載整合測試**（`src/App.integration.test.tsx`）：新增 `[Phase 8 UI]` 驗證舊檔遷移備份、仙居顯示初始來信標題、回覆「接受」更新為 `已接受`、舉辦小聚扣 2 精力（10→8）並寫入手札。
+- **測試與建置結果（僅計根目錄 `src/`，不含 `qa-*`）**：
+  - `npx vitest run --exclude "qa-*/**" src`：**通過（13 files / 83 tests passed）**，含 `src/engine/phase8Social.test.ts`（3/3）與 `src/App.integration.test.tsx`（25/25）。
+  - `npm run build`：**通過（0 errors）**。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / 製作人（Issue #3 M21 跨月可見八卦停點 P1 修正）
 - **日期**：2026-12-16
 - **執行者**：Antigravity

@@ -25,6 +25,12 @@ import {
   transferDepartment,
 } from './engine/phase4Offices';
 import {
+  createPhase8SocialSystem,
+  hostGathering,
+  inviteCohabitant,
+  respondToLetter,
+} from './engine/phase8Social';
+import {
   canAutoUploadToCloud,
   CORRUPTED_BACKUP_KEY,
   createSaveEnvelope,
@@ -1599,6 +1605,158 @@ export default function App() {
                   </div>
                 </div>
               )}
+              {/* Phase 8：仙居輕量書信、道侶同居與多人小聚（不增加操作負擔、不做家具養成） */}
+              {activeTab === 'residence' && (() => {
+                const social = game.socialSystem ?? createPhase8SocialSystem();
+                const unreadCount = social.letters.filter((l) => l.status === '未讀').length;
+                const spouseNpcs = game.npcs.filter(
+                  (n) => game.player.relations[n.id]?.label === '道侶'
+                );
+                return (
+                  <div
+                    data-testid="residence-social-panel"
+                    style={{
+                      border: '1px solid var(--border)',
+                      borderRadius: 16,
+                      padding: 14,
+                      background: 'var(--bg-surface-low)',
+                      marginBottom: 14,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 12,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      <div style={{ fontWeight: 700, fontSize: 14 }}>
+                        ✉️ 仙居書信與小聚（未讀 {unreadCount}）
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          className="btn-jade"
+                          onClick={() => {
+                            const energyCheck = consumeSocialEnergy(game, 2);
+                            if (!energyCheck.ok) {
+                              alert(energyCheck.message ?? '社交精力不足！');
+                              return;
+                            }
+                            setGame((prev) => {
+                              const deducted = consumeSocialEnergy(prev, 2);
+                              if (!deducted.ok) return prev;
+                              const next = deducted.next;
+                              if (!next.worldV2) return prev;
+                              if (!next.socialSystem) {
+                                next.socialSystem = createPhase8SocialSystem();
+                              }
+                              const guestIds = Object.keys(next.worldV2.registry.lives).slice(0, 3);
+                              const res = hostGathering(next.socialSystem, next.worldV2, {
+                                type: '清茶雅集',
+                                guestLifeIds: guestIds,
+                                hostLifeId: 'life_player',
+                              });
+                              if (res.ok) {
+                                addChronicle(
+                                  next,
+                                  '社交',
+                                  '仙居雅集小聚',
+                                  res.record.summary
+                                );
+                              }
+                              return next;
+                            });
+                          }}
+                        >
+                          舉辦仙居小聚（-2 精力）
+                        </button>
+                        {spouseNpcs.map((sp) => (
+                          <button
+                            key={sp.id}
+                            onClick={() => {
+                              setGame((prev) => {
+                                const next = cloneState(prev);
+                                if (!next.worldV2) return prev;
+                                if (!next.socialSystem) {
+                                  next.socialSystem = createPhase8SocialSystem();
+                                }
+                                inviteCohabitant(next.socialSystem, next.worldV2, sp.id);
+                                addChronicle(next, '社交', '仙居同住', `你邀【${sp.name}】入駐仙居共修。`, [sp.id]);
+                                return next;
+                              });
+                            }}
+                          >
+                            邀 {sp.name} 同住
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {social.cohabitantLifeIds.length > 0 && (
+                      <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                        同住道侶：{social.cohabitantLifeIds.map((id) => game.npcs.find((n) => n.id === id)?.name ?? activeWorldV2.registry.lives[id]?.name ?? id).join('、')}
+                      </div>
+                    )}
+
+                    {social.letters.length === 0 ? (
+                      <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>暫無仙友來信。</div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        {social.letters.slice(0, 5).map((letter) => (
+                          <div
+                            key={letter.id}
+                            style={{
+                              border: '1px solid var(--border)',
+                              borderRadius: 12,
+                              padding: 10,
+                              background: 'var(--bg-card)',
+                              fontSize: 12.5,
+                            }}
+                          >
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <strong>【{letter.kind}】{letter.title}</strong>
+                              <span className="tag">{letter.status}</span>
+                            </div>
+                            <div style={{ marginTop: 4, color: 'var(--ink-muted)' }}>{letter.content}</div>
+                            {letter.status === '未讀' && (
+                              <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                                {(
+                                  [
+                                    ['accept', '接受'],
+                                    ['decline', '婉拒'],
+                                    ['ignore', '忽略'],
+                                  ] as const
+                                ).map(([actionKey, label]) => (
+                                  <button
+                                    key={actionKey}
+                                    style={{ fontSize: 11.5, padding: '3px 10px' }}
+                                    onClick={() => {
+                                      setGame((prev) => {
+                                        const next = cloneState(prev);
+                                        if (!next.worldV2) return prev;
+                                        if (!next.socialSystem) {
+                                          next.socialSystem = createPhase8SocialSystem();
+                                        }
+                                        respondToLetter(next.socialSystem, next.worldV2, letter.id, actionKey);
+                                        addChronicle(
+                                          next,
+                                          '社交',
+                                          `回信：${letter.title}`,
+                                          `你對來信【${letter.title}】選擇了「${label}」。`
+                                        );
+                                        return next;
+                                      });
+                                    }}
+                                  >
+                                    {label}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
               {/* 我的仙居訪客區：平常無人作客時保持空白，僅在有 NPC 來作客時顯示 */}
               {activeTab === 'residence' && (() => {
                 const visitors = game.npcs.filter((n) => (n.location ?? 'siming') === 'residence');

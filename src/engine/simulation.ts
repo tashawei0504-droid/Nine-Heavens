@@ -25,6 +25,11 @@ import {
   stepPhase7GovernanceMonth,
 } from './phase7Governance';
 import {
+  createPhase8SocialSystem,
+  seedInitialLetters,
+  stepPhase8SocialMonth,
+} from './phase8Social';
+import {
   Character,
   ChronicleCategory,
   ChronicleEntry,
@@ -152,6 +157,8 @@ export function createInitialGameState(playerName = '雲知微'): GameState {
   const tribulationSystem = createPhase6TribulationSystem();
   seedInitialTribulations(tribulationSystem, worldV2);
   const governanceSystem = createPhase7GovernanceSystem();
+  const socialSystem = createPhase8SocialSystem();
+  seedInitialLetters(socialSystem, worldV2);
 
   const initialWorldLifeIds = Object.keys(worldV2.registry.lives).slice(0, 3);
   const knownLifeIds = [...npcs.map((n) => n.id), ...initialWorldLifeIds];
@@ -196,6 +203,7 @@ export function createInitialGameState(playerName = '雲知微'): GameState {
     romanceSystem,
     tribulationSystem,
     governanceSystem,
+    socialSystem,
     onboardingDone: false,
     pendingPromotion: null,
     aiSettings: {
@@ -420,6 +428,13 @@ export function advanceMonth(prev: GameState): GameState {
   if (govRes.festival) {
     addChronicle(next, '奇遇', govRes.festival.type, govRes.festival.summary);
   }
+
+  // 月度仙居輕量書信推進（Phase 8，受未讀上限保護）
+  if (!next.socialSystem) {
+    next.socialSystem = createPhase8SocialSystem();
+    seedInitialLetters(next.socialSystem, next.worldV2);
+  }
+  stepPhase8SocialMonth(next.socialSystem, next.worldV2);
   if (!next.pendingPromotion) {
     const proposal = evaluateMonthlyPromotion(next.officeSystem, 'life_player');
     if (proposal) {

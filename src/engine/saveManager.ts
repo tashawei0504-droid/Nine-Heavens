@@ -16,6 +16,7 @@ import {
 import { createPhase5RomanceSystem, seedInitialRedThreads } from './phase5Romance';
 import { createPhase6TribulationSystem, seedInitialTribulations } from './phase6Tribulation';
 import { createPhase7GovernanceSystem } from './phase7Governance';
+import { createPhase8SocialSystem, seedInitialLetters } from './phase8Social';
 
 export const STORAGE_KEY = 'jiuchongtian_simingbu_save_v2';
 export const CORRUPTED_BACKUP_KEY = 'jiuchongtian_simingbu_corrupted_backup';
@@ -177,6 +178,13 @@ export function sanitizeGameState(state: GameState): GameState {
 
   const initialStones = typeof state.spiritStones === 'number' ? state.spiritStones : 120;
   const governanceSystem = state.governanceSystem ?? createPhase7GovernanceSystem(initialStones);
+  const socialSystem =
+    state.socialSystem ??
+    (() => {
+      const s = createPhase8SocialSystem();
+      seedInitialLetters(s, worldV2);
+      return s;
+    })();
   const maxSocialEnergy =
     typeof state.maxSocialEnergy === 'number' && state.maxSocialEnergy > 0
       ? state.maxSocialEnergy
@@ -230,6 +238,7 @@ export function sanitizeGameState(state: GameState): GameState {
     romanceSystem,
     tribulationSystem,
     governanceSystem,
+    socialSystem,
     // 舊檔缺少 onboardingDone 時預設為 true，絕不強制重開引導
     onboardingDone: typeof state.onboardingDone === 'boolean' ? state.onboardingDone : true,
     pendingPromotion: state.pendingPromotion ?? null,
@@ -300,6 +309,7 @@ export function parseAndMigrateSave(rawInput: string | unknown): ParseSaveResult
       rawState.romanceSystem === undefined ||
       rawState.tribulationSystem === undefined ||
       rawState.governanceSystem === undefined ||
+      rawState.socialSystem === undefined ||
       rawState.onboardingDone === undefined ||
       rawState.pendingPromotion === undefined ||
       needsOfficeRosterMigration(rawState.officeSystem as GameState['officeSystem']);
