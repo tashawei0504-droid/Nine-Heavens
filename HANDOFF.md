@@ -1,5 +1,25 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / 製作人（Phase 0 獲 PASS 列合併候選；Phase 1 模型分支完成）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支狀態**：
+  - **Phase 0 合併候選**：`fix/phase0-save-security-r2` @ `cb058e8`（已獲 `[CODEX-QA]` PASS，待製作人確認合併 `main`）。
+  - **Phase 1 模型分支**：`feature/phase1-model`（自 `main` 獨立建立，完全未修改 `src/App.tsx`、`src/engine/saveManager.ts`、`src/lib/supabase.ts`）。
+- **完成任務（Phase 1）**：
+  1. 新增 `src/types/phase1.ts`：定義 `Soul`、`Life`（8 種族、性別與取向獨立、實際與外貌年齡）、`PersonalityTwelve`（十二維人格）、`DirectedEmotion`（六維單向情感）、`Relationship`（多重客觀／主觀關係）、`AvatarRef`（預留未來 2D 胸像分層紙娃娃替換介面）與 `Phase1Registry`。
+  2. 新增 `src/engine/phase1Model.ts`：實作靈魂／人生建立與輪迴歷劫（`soulId` 跨輪迴不變、死亡不刪歷史）、十二維人格標籤推導、六維單向情感獨立讀寫與範圍夾制（-100~100 / 0~100）、多重關係並存管理、外觀替換與既有 `Character` 無損相容橋接。
+  3. 新增 `src/engine/phase1Model.test.ts`（6 tests）驗證上述所有 Phase 1 驗收規則。
+- **變更檔案**：`src/types/phase1.ts`、`src/engine/phase1Model.ts`、`src/engine/phase1Model.test.ts`、`TASKS.md`、`HANDOFF.md`。
+- **測試指令及實際結果**：
+  - `npx vitest run src`：**通過**（`src/engine/phase1Model.test.ts` 6/6 tests passed，其餘既有測試全通過）。
+  - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
+- **下一步**：
+  1. 待製作人確認合併 Phase 0 候選分支 `fix/phase0-save-security-r2`（`cb058e8`）至 `main`。
+  2. 待 ChatGPT 審查 `feature/phase1-model` 後，依 `ROADMAP.md` 推進 **Phase 2**（NPC 自主、分層人口、本地事件引擎）。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT（Issue #2 4 項邊界修正已核准並合併至 main）
 - **日期**：2026-12-16
 - **執行者**：Antigravity

@@ -7,5 +7,6 @@
 - [x] Phase 0：修正 `PHASE0_AUDIT.md` 全部 P0 存檔安全問題（登入讀取／上傳競態鎖定、`loadCloudSave` 錯誤區分、雲端衝突選擇彈窗、本機壞檔原始備份保護、JSON 匯出／匯入、存檔版本號與 v0→v1 遷移、強制淨化 `aiSettings.apiKey` 並依 Q20 移除外部 AI API 入口）。
 - [x] Phase 0（Issue #2）：於獨立分支 `test/phase0-save-regression` 完成隔離回歸測試與風險重現報告，並經製作人核准完成 4 項最小邊界修正（`shouldAutoAdoptCloudSave`、`localSaveBlocked` 阻擋空雲端上傳、`cloudReadyUserId` 帳號綁定、`isPlainObject` 驗證與 `unlockedRecipes` 預設補齊），16/16 測試通過並合併至 `main`。
 - [ ] Phase 0 殘餘線上人工驗證：於部署網站 https://nine-heavens.vercel.app/ 以測試帳號實測雲端衝突選擇與重新整理流程。
-- [ ] Phase 1：依 `ROADMAP.md` 拆小任務，建立人物（靈魂ID／人生ID）、六維單向情感、十二維人格與多重客觀關係基礎結構。
+- [x] Phase 0（Issue #2 單人 MVP 限縮覆核 PASS）：`fix/phase0-save-security-r2`（`cb058e8`）已獲 `[CODEX-QA]` PASS，列為 Phase 0 合併候選，待製作人確認合併至 `main`。
+- [x] Phase 1（資料模型基礎）：於獨立分支 `feature/phase1-model` 建立靈魂 ID／人生 ID、六維單向情感、十二維人格、多重客觀關係、外觀介面 `AvatarRef` 與既有 `Character` 相容橋接（`src/types/phase1.ts`、`src/engine/phase1Model.ts`、`src/engine/phase1Model.test.ts`），單元測試 6/6 與 `npm run build` 通過；不碰 Phase 0 存檔核心。
 - [ ] 後續階段依 ROADMAP.md，不同 AI 不得同時修改同一核心檔案而不協調。
