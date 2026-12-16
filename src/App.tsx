@@ -54,10 +54,12 @@ export default function App() {
   const [lastDialogue, setLastDialogue] = useState<string>('');
   const [logFilter, setLogFilter] = useState<'全部' | ChronicleCategory>('全部');
 
-  // Supabase 雲端帳號與同步狀態（含 P0-1 競態保護、帳號綁定與衝突解決）
+  // Supabase 雲端帳號與同步狀態（含 P0-1~P0-6 完整防護）
   const [user, setUser] = useState<User | null>(null);
   const [cloudReadyUserId, setCloudReadyUserId] = useState<string | null>(null);
   const [cloudConflict, setCloudConflict] = useState<{
+    userId: string;
+    sessionSeq: number;
     cloudState: GameState;
     cloudUpdatedAt?: string;
   } | null>(null);
@@ -73,6 +75,72 @@ export default function App() {
   const hasLocalExistingSave = useRef(initialLoad.current.status === 'ok');
   const hasLocalUserChanges = useRef(false);
   const isFirstRender = useRef(true);
+  const localSaveBlockedRef = useRef(localSaveBlocked);
+  localSaveBlockedRef.current = localSaveBlocked;
+  const gameRef = useRef(game);
+  gameRef.current = game;
+  const worldOwnerUserIdRef = useRef<string | null>(null);
+  const authSessionSeqRef = useRef(0);
+
+  // 序列化雲端寫入佇列（single-flight + 合併最新快照，杜絕延遲寫入逆序覆蓋）
+  const writeStateRef = useRef<{
+    inFlight: boolean;
+    pending: { userId: string; state: GameState; sessionSeq: number } | null;
+  }>({ inFlight: false, pending: null });
+
+  const enqueueCloudWrite = (
+    targetUserId: string,
+    snapshot: GameState,
+    sessionSeq: number
+  ): Promise<{ ok: boolean; error?: string; skipped?: boolean }> => {
+    const queue = writeStateRef.current;
+    if (queue.inFlight) {
+      queue.pending = { userId: targetUserId, state: snapshot, sessionSeq };
+      return Promise.resolve({ ok: true, skipped: true });
+    }
+
+    const runLoop = async (initial: {
+      userId: string;
+      state: GameState;
+      sessionSeq: number;
+    }): Promise<{ ok: boolean; error?: string }> => {
+      queue.inFlight = true;
+      let current: { userId: string; state: GameState; sessionSeq: number } | null = initial;
+      let lastResult: { ok: boolean; error?: string } = { ok: true };
+
+      while (current) {
+        const job = current;
+        current = null;
+        if (authSessionSeqRef.current !== job.sessionSeq) {
+          break;
+        }
+        setSyncStatus('syncing');
+        const res = await upsertCloudSave(job.userId, job.state);
+        lastResult = res;
+        if (authSessionSeqRef.current === job.sessionSeq) {
+          if (res.ok) {
+            setSyncStatus('synced');
+            setSyncErrorMsg('');
+          } else {
+            setSyncStatus('error');
+            setSyncErrorMsg(res.error ?? '上傳失敗');
+          }
+        }
+        if (queue.pending) {
+          const nextJob = queue.pending;
+          queue.pending = null;
+          if (authSessionSeqRef.current === nextJob.sessionSeq) {
+            current = nextJob;
+          }
+        }
+      }
+
+      queue.inFlight = false;
+      return lastResult;
+    };
+
+    return runLoop({ userId: targetUserId, state: snapshot, sessionSeq });
+  };
 
   // 監聽 Supabase 登入狀態
   useEffect(() => {
@@ -88,27 +156,31 @@ export default function App() {
     };
   }, []);
 
-  // 登入後先讀取雲端存檔並處理衝突，完成前絕對禁止自動上傳（P0-1 & P0-2）
+  // 登入後先讀取雲端存檔並處理衝突，完成前絕對禁止自動上傳（僅依賴 user?.id，避免解鎖壞檔時重啟讀取）
   useEffect(() => {
+    authSessionSeqRef.current += 1;
+    const sessionSeq = authSessionSeqRef.current;
+    writeStateRef.current.pending = null;
+
+    // 切換帳號或登出時立即清除舊衝突與就緒狀態
+    setCloudReadyUserId(null);
+    setCloudConflict(null);
+    setSyncErrorMsg('');
+
     if (!user) {
-      setCloudReadyUserId(null);
-      setCloudConflict(null);
       setSyncStatus('idle');
-      setSyncErrorMsg('');
       return;
     }
+
     const targetUserId = user.id;
     let active = true;
-    setCloudReadyUserId(null);
     setSyncStatus('syncing');
-    setSyncErrorMsg('');
 
     (async () => {
       const res = await loadCloudSave(targetUserId);
-      if (!active) return;
+      if (!active || authSessionSeqRef.current !== sessionSeq) return;
 
       if (res.status === 'error') {
-        // 讀取失敗絕不覆寫雲端，保持 cloudReadyUserId = null
         setSyncStatus('error');
         setSyncErrorMsg(res.error);
         return;
@@ -116,13 +188,23 @@ export default function App() {
 
       if (res.status === 'not_found') {
         // 壞檔鎖定期間禁止將空白新局上傳覆寫雲端
-        if (localSaveBlocked) {
+        if (localSaveBlockedRef.current) {
           setSyncStatus('idle');
           return;
         }
-        const up = await upsertCloudSave(targetUserId, game);
-        if (!active) return;
+        // 禁止跨帳號複製：若目前世界屬於其他帳號，暫停自動上傳
+        if (
+          worldOwnerUserIdRef.current !== null &&
+          worldOwnerUserIdRef.current !== targetUserId
+        ) {
+          setSyncStatus('error');
+          setSyncErrorMsg('目前畫面為其他帳號之存檔，已暫停自動上傳以防止跨帳號覆寫。');
+          return;
+        }
+        const up = await enqueueCloudWrite(targetUserId, gameRef.current, sessionSeq);
+        if (!active || authSessionSeqRef.current !== sessionSeq) return;
         if (up.ok) {
+          worldOwnerUserIdRef.current = targetUserId;
           setCloudReadyUserId(targetUserId);
           setSyncStatus('synced');
         } else {
@@ -134,20 +216,30 @@ export default function App() {
 
       if (res.status === 'found') {
         const cloudState = res.envelope.state;
-        const canAutoAdopt = shouldAutoAdoptCloudSave(
-          hasLocalExistingSave.current,
-          hasLocalUserChanges.current
-        );
+        const isOwnedByOther =
+          worldOwnerUserIdRef.current !== null &&
+          worldOwnerUserIdRef.current !== targetUserId;
+        const canAutoAdopt =
+          !isOwnedByOther &&
+          shouldAutoAdoptCloudSave(
+            hasLocalExistingSave.current,
+            hasLocalUserChanges.current
+          );
 
-        if (canAutoAdopt && !localSaveBlocked) {
+        if (canAutoAdopt && !localSaveBlockedRef.current) {
           skipNextCloudPush.current = true;
+          worldOwnerUserIdRef.current = targetUserId;
           setGame(cloudState);
           setSelectedNpcId(cloudState.npcs[0]?.id ?? null);
           setCloudReadyUserId(targetUserId);
           setSyncStatus('synced');
         } else {
-          // 本機已有存檔、壞檔鎖定或已有操作（含第一月改名／捏臉）：交由玩家選擇，絕不靜默覆寫
-          setCloudConflict({ cloudState, cloudUpdatedAt: res.updatedAt });
+          setCloudConflict({
+            userId: targetUserId,
+            sessionSeq,
+            cloudState,
+            cloudUpdatedAt: res.updatedAt,
+          });
           setSyncStatus('idle');
         }
       }
@@ -156,9 +248,9 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [user?.id, localSaveBlocked]);
+  }, [user?.id]);
 
-  // 本機存檔（壞檔鎖定時不覆寫）+ 雲端帳號綁定就緒後自動防抖同步
+  // 僅在 game 本身變動（且非載入雲端）時標記玩家有本機改動，並寫入本機存檔
   useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
@@ -169,13 +261,18 @@ export default function App() {
     if (!localSaveBlocked) {
       persistLocalSave(game);
     }
+  }, [game, localSaveBlocked]);
 
+  // 雲端帳號綁定就緒後序列化防抖同步
+  useEffect(() => {
     const currentUserId = user?.id ?? null;
     if (
       !canAutoUploadToCloud({
         localSaveBlocked,
         currentUserId,
         cloudReadyUserId,
+        hasConflict: Boolean(cloudConflict),
+        worldOwnerUserId: worldOwnerUserIdRef.current,
       })
     ) {
       return;
@@ -186,21 +283,31 @@ export default function App() {
       return;
     }
 
-    setSyncStatus('syncing');
     const targetUserId = currentUserId!;
-    const timer = setTimeout(async () => {
-      const up = await upsertCloudSave(targetUserId, game);
-      setSyncStatus(up.ok ? 'synced' : 'error');
-      if (!up.ok && up.error) setSyncErrorMsg(up.error);
+    const sessionSeq = authSessionSeqRef.current;
+    const snapshot = game;
+    const timer = setTimeout(() => {
+      if (authSessionSeqRef.current !== sessionSeq) return;
+      void enqueueCloudWrite(targetUserId, snapshot, sessionSeq);
     }, 1000);
     return () => clearTimeout(timer);
-  }, [game, user?.id, cloudReadyUserId, localSaveBlocked]);
+  }, [game, user?.id, cloudReadyUserId, localSaveBlocked, cloudConflict]);
 
   const handleResolveConflict = async (choice: 'use_cloud' | 'use_local') => {
     if (!cloudConflict || !user) return;
-    const targetUserId = user.id;
+    if (
+      cloudConflict.userId !== user.id ||
+      cloudConflict.sessionSeq !== authSessionSeqRef.current
+    ) {
+      setCloudConflict(null);
+      return;
+    }
+    const targetUserId = cloudConflict.userId;
+    const sessionSeq = cloudConflict.sessionSeq;
+
     if (choice === 'use_cloud') {
       skipNextCloudPush.current = true;
+      worldOwnerUserIdRef.current = targetUserId;
       setLocalSaveBlocked(false);
       setCorruptedWarning(null);
       setGame(cloudConflict.cloudState);
@@ -209,10 +316,13 @@ export default function App() {
       setCloudReadyUserId(targetUserId);
       setSyncStatus('synced');
     } else {
-      setSyncStatus('syncing');
-      const up = await upsertCloudSave(targetUserId, game);
+      // 壞檔鎖定期間嚴禁將暫時新局覆寫至雲端
+      if (localSaveBlocked) return;
+      const up = await enqueueCloudWrite(targetUserId, gameRef.current, sessionSeq);
+      if (authSessionSeqRef.current !== sessionSeq) return;
       setCloudConflict(null);
       if (up.ok) {
+        worldOwnerUserIdRef.current = targetUserId;
         setCloudReadyUserId(targetUserId);
         setSyncStatus('synced');
       } else {
@@ -1764,11 +1874,28 @@ export default function App() {
                 <div style={{ display: 'flex', gap: 8, marginTop: 14, justifyContent: 'flex-end' }}>
                   <button
                     className="btn-jade"
+                    disabled={
+                      !canAutoUploadToCloud({
+                        localSaveBlocked,
+                        currentUserId: user.id,
+                        cloudReadyUserId,
+                        hasConflict: Boolean(cloudConflict),
+                        worldOwnerUserId: worldOwnerUserIdRef.current,
+                      })
+                    }
                     onClick={async () => {
-                      setSyncStatus('syncing');
-                      const up = await upsertCloudSave(user.id, game);
-                      setSyncStatus(up.ok ? 'synced' : 'error');
-                      if (!up.ok && up.error) setSyncErrorMsg(up.error);
+                      if (
+                        !canAutoUploadToCloud({
+                          localSaveBlocked,
+                          currentUserId: user.id,
+                          cloudReadyUserId,
+                          hasConflict: Boolean(cloudConflict),
+                          worldOwnerUserId: worldOwnerUserIdRef.current,
+                        })
+                      ) {
+                        return;
+                      }
+                      await enqueueCloudWrite(user.id, game, authSessionSeqRef.current);
                     }}
                   >
                     立即手動上傳
@@ -1869,12 +1996,16 @@ export default function App() {
                 <div style={{ marginTop: 4 }}>{getSaveSummary(game)}</div>
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 10, marginTop: 16, justifyContent: 'flex-end' }}>
+            <div style={{ display: 'flex', gap: 10, marginTop: 16, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
               <button className="btn-jade" onClick={() => handleResolveConflict('use_cloud')}>
                 使用雲端存檔
               </button>
-              <button className="btn-primary" onClick={() => handleResolveConflict('use_local')}>
-                保留本機並覆寫雲端
+              <button
+                className="btn-primary"
+                disabled={localSaveBlocked}
+                onClick={() => handleResolveConflict('use_local')}
+              >
+                {localSaveBlocked ? '本機壞檔鎖定（不可覆寫雲端）' : '保留本機並覆寫雲端'}
               </button>
             </div>
           </div>

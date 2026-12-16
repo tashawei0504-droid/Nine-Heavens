@@ -11,6 +11,19 @@ export function isPlainObject(value: unknown): value is Record<string, unknown> 
 }
 
 /**
+ * 驗證角色物件至少具備必要識別欄位（非空字串 id 與 name），拒絕空物件 {}。
+ */
+export function isValidCharacterRecord(value: unknown): value is Record<string, unknown> {
+  return (
+    isPlainObject(value) &&
+    typeof value.id === 'string' &&
+    value.id.trim().length > 0 &&
+    typeof value.name === 'string' &&
+    value.name.trim().length > 0
+  );
+}
+
+/**
  * 判斷登入後是否可自動以雲端存檔取代本機：
  * 僅當本機原先無存檔且玩家尚未進行任何操作（包含第一月改名、捏臉等）時才可自動套用。
  */
@@ -22,19 +35,28 @@ export function shouldAutoAdoptCloudSave(
 }
 
 /**
- * 判斷是否允許自動上傳至雲端：
- * 必須未處於壞檔鎖定、已有登入帳號，且雲端就緒狀態明確綁定於同一帳號 ID。
+ * 判斷是否允許寫入（自動或手動）至雲端：
+ * 統一檢查壞檔鎖、登入帳號、雲端就緒帳號綁定、無未決衝突，以及世界歸屬一致。
  */
 export function canAutoUploadToCloud(params: {
   localSaveBlocked: boolean;
   currentUserId: string | null;
   cloudReadyUserId: string | null;
+  hasConflict?: boolean;
+  worldOwnerUserId?: string | null;
 }): boolean {
-  return (
-    !params.localSaveBlocked &&
-    params.currentUserId !== null &&
-    params.cloudReadyUserId === params.currentUserId
-  );
+  if (params.localSaveBlocked) return false;
+  if (params.hasConflict) return false;
+  if (params.currentUserId === null) return false;
+  if (params.cloudReadyUserId !== params.currentUserId) return false;
+  if (
+    params.worldOwnerUserId !== undefined &&
+    params.worldOwnerUserId !== null &&
+    params.worldOwnerUserId !== params.currentUserId
+  ) {
+    return false;
+  }
+  return true;
 }
 
 export interface SaveEnvelope {
@@ -104,10 +126,9 @@ export function sanitizeGameState(state: GameState): GameState {
     wardrobe: state.wardrobe && typeof state.wardrobe === 'object' ? state.wardrobe : {},
     herbs: state.herbs && typeof state.herbs === 'object' ? state.herbs : {},
     pills: state.pills && typeof state.pills === 'object' ? state.pills : {},
-    unlockedRecipes:
-      Array.isArray(state.unlockedRecipes) && state.unlockedRecipes.length > 0
-        ? state.unlockedRecipes
-        : PILL_RECIPES.map((r) => r.id),
+    unlockedRecipes: Array.isArray(state.unlockedRecipes)
+      ? state.unlockedRecipes
+      : PILL_RECIPES.map((r) => r.id),
     plots: Array.isArray(state.plots) ? state.plots : [],
     missions: Array.isArray(state.missions) ? state.missions : [],
     chronicle: Array.isArray(state.chronicle) ? state.chronicle : [],
@@ -154,11 +175,11 @@ export function parseAndMigrateSave(rawInput: string | unknown): ParseSaveResult
     }
 
     if (
-      !isPlainObject(rawState.player) ||
+      !isValidCharacterRecord(rawState.player) ||
       !Array.isArray(rawState.npcs) ||
-      rawState.npcs.some((n) => !isPlainObject(n))
+      rawState.npcs.some((n) => !isValidCharacterRecord(n))
     ) {
-      return { ok: false, error: '存檔缺少必要角色資料（player 或 npcs 損毀）。' };
+      return { ok: false, error: '存檔缺少必要角色資料（player 或 npcs 損毀或為空物件）。' };
     }
 
     const migratedPlayer = migrateCharacter(rawState.player as Partial<Character>, true);

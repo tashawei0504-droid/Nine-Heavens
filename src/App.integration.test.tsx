@@ -1,0 +1,255 @@
+// @vitest-environment jsdom
+import React, { act } from 'react';
+import { createRoot, Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createSaveEnvelope, STORAGE_KEY } from './engine/saveManager';
+import { createInitialGameState } from './engine/simulation';
+
+type AuthCallback = (event: string, session: { user: { id: string; email: string } } | null) => void;
+
+const loadCloudSaveMock = vi.fn();
+const upsertCloudSaveMock = vi.fn();
+let authListeners: AuthCallback[] = [];
+
+vi.mock('./lib/supabase', () => ({
+  supabase: {
+    auth: {
+      getSession: vi.fn().mockResolvedValue({ data: { session: null } }),
+      onAuthStateChange: vi.fn((cb: AuthCallback) => {
+        authListeners.push(cb);
+        return {
+          data: {
+            subscription: {
+              unsubscribe: vi.fn(() => {
+                authListeners = authListeners.filter((fn) => fn !== cb);
+              }),
+            },
+          },
+        };
+      }),
+      signInWithPassword: vi.fn(),
+      signUp: vi.fn(),
+      signOut: vi.fn(),
+    },
+  },
+  loadCloudSave: (...args: unknown[]) => loadCloudSaveMock(...args),
+  upsertCloudSave: (...args: unknown[]) => upsertCloudSaveMock(...args),
+}));
+
+import App from './App';
+
+function emitAuth(user: { id: string; email: string } | null) {
+  authListeners.forEach((cb) => cb(user ? 'SIGNED_IN' : 'SIGNED_OUT', user ? { user } : null));
+}
+
+function findButtonByText(container: HTMLElement, text: string): HTMLButtonElement | undefined {
+  return Array.from(container.querySelectorAll('button')).find((b) =>
+    b.textContent?.includes(text)
+  );
+}
+
+describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    localStorage.clear();
+    authListeners = [];
+    loadCloudSaveMock.mockReset();
+    upsertCloudSaveMock.mockReset();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+    vi.useRealTimers();
+  });
+
+  it('[P0-1] A 載入雲端 QA_A → 登出 → B 查無列，禁止把 QA_A 複製上傳給 B', async () => {
+    const stateA = createInitialGameState('QA_A');
+    loadCloudSaveMock.mockResolvedValueOnce({
+      status: 'found',
+      envelope: createSaveEnvelope(stateA),
+    });
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    // A 登入並自動採納雲端 QA_A
+    await act(async () => {
+      emitAuth({ id: 'user-A', email: 'a@test.com' });
+    });
+    expect(container.textContent).toContain('QA_A');
+
+    // A 登出
+    await act(async () => {
+      emitAuth(null);
+    });
+
+    // B 登入且查無雲端列
+    loadCloudSaveMock.mockResolvedValueOnce({ status: 'not_found' });
+    await act(async () => {
+      emitAuth({ id: 'user-B', email: 'b@test.com' });
+    });
+
+    expect(upsertCloudSaveMock).not.toHaveBeenCalled();
+  });
+
+  it('[P0-2] A 衝突未決時直接切換至 B，舊衝突視窗立即清除', async () => {
+    const localState = createInitialGameState('本機進度');
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(createSaveEnvelope(localState)));
+
+    const cloudA = createInitialGameState('QA_A');
+    loadCloudSaveMock.mockResolvedValueOnce({
+      status: 'found',
+      envelope: createSaveEnvelope(cloudA),
+    });
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    await act(async () => {
+      emitAuth({ id: 'user-A', email: 'a@test.com' });
+    });
+    expect(container.textContent).toContain('偵測到本機與雲端存檔差異');
+
+    // B 的讀取掛起中，切換帳號時應立刻清掉 A 的衝突視窗
+    loadCloudSaveMock.mockImplementationOnce(() => new Promise(() => {}));
+    await act(async () => {
+      emitAuth({ id: 'user-B', email: 'b@test.com' });
+    });
+    expect(container.textContent).not.toContain('偵測到本機與雲端存檔差異');
+  });
+
+  it('[P0-3 & P1-4] 本機壞檔遇有效雲端：禁止保留本機覆寫雲端；選用雲端只讀一次且不再重複彈衝突', async () => {
+    localStorage.setItem(STORAGE_KEY, '{');
+    const cloudValid = createInitialGameState('雲端救回仙官');
+    loadCloudSaveMock.mockResolvedValue({
+      status: 'found',
+      envelope: createSaveEnvelope(cloudValid),
+    });
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    await act(async () => {
+      emitAuth({ id: 'user-A', email: 'a@test.com' });
+    });
+
+    expect(container.textContent).toContain('偵測到本機與雲端存檔差異');
+    const keepLocalBtn = findButtonByText(container, '本機壞檔鎖定');
+    expect(keepLocalBtn).toBeDefined();
+    expect(keepLocalBtn?.disabled).toBe(true);
+    expect(upsertCloudSaveMock).not.toHaveBeenCalled();
+
+    // 改選「使用雲端存檔」
+    const useCloudBtn = findButtonByText(container, '使用雲端存檔');
+    expect(useCloudBtn).toBeDefined();
+    await act(async () => {
+      useCloudBtn!.click();
+    });
+
+    expect(container.textContent).toContain('雲端救回仙官');
+    expect(container.textContent).not.toContain('偵測到本機與雲端存檔差異');
+    // 確認沒有因為解鎖 localSaveBlocked 而重啟第二次讀取
+    expect(loadCloudSaveMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('[P0-6] 查詢回 error 時自動與「立即手動上傳」皆被禁止', async () => {
+    loadCloudSaveMock.mockResolvedValueOnce({ status: 'error', error: 'RLS denied' });
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    await act(async () => {
+      emitAuth({ id: 'user-A', email: 'a@test.com' });
+    });
+
+    const cloudBtn = findButtonByText(container, '雲端：');
+    await act(async () => {
+      cloudBtn!.click();
+    });
+
+    const manualBtn = findButtonByText(container, '立即手動上傳');
+    expect(manualBtn).toBeDefined();
+    expect(manualBtn?.disabled).toBe(true);
+    await act(async () => {
+      manualBtn!.click();
+    });
+
+    expect(upsertCloudSaveMock).not.toHaveBeenCalled();
+  });
+
+  it('[P0-5] 寫入佇列序列化：第一筆寫入未完成前不會並發第二筆，放行後自動送出最新快照', async () => {
+    vi.useFakeTimers();
+    const firstDeferred: { resolve?: (v: { ok: boolean }) => void } = {};
+    const writtenNames: string[] = [];
+
+    loadCloudSaveMock.mockResolvedValueOnce({ status: 'not_found' });
+    upsertCloudSaveMock.mockResolvedValueOnce({ ok: true }); // 首次建檔
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    await act(async () => {
+      emitAuth({ id: 'user-A', email: 'a@test.com' });
+    });
+    expect(upsertCloudSaveMock).toHaveBeenCalledTimes(1);
+
+    // 接下來第一筆寫入暫停，第二筆直接成功
+    upsertCloudSaveMock.mockImplementationOnce((_uid: string, st: { player: { name: string } }) => {
+      writtenNames.push(st.player.name);
+      return new Promise((resolve) => {
+        firstDeferred.resolve = resolve;
+      });
+    });
+    upsertCloudSaveMock.mockImplementationOnce((_uid: string, st: { player: { name: string } }) => {
+      writtenNames.push(st.player.name);
+      return Promise.resolve({ ok: true });
+    });
+
+    // 打開更名彈窗改名 QA1 -> 等 1100ms 觸發第一筆寫入
+    const customizeBtn = findButtonByText(container, '更名 / 捏臉');
+    await act(async () => {
+      customizeBtn!.click();
+    });
+    const nameInput = container.querySelector('input[maxlength="10"]') as HTMLInputElement;
+    const setNativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+
+    await act(async () => {
+      setNativeValue.call(nameInput, 'QA1');
+      nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(1100);
+    });
+    expect(writtenNames).toEqual(['QA1']);
+
+    // 第一筆尚未完成時再改名 QA2 -> 等 1100ms，此時應排隊不並發
+    await act(async () => {
+      setNativeValue.call(nameInput, 'QA2');
+      nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(1100);
+    });
+    expect(writtenNames).toEqual(['QA1']);
+
+    // 放行第一筆寫入 -> 佇列自動接續送出 QA2，最終順序必為 QA1 -> QA2
+    await act(async () => {
+      firstDeferred.resolve!({ ok: true });
+    });
+    expect(writtenNames).toEqual(['QA1', 'QA2']);
+  });
+});

@@ -164,6 +164,33 @@ describe('Phase 0 存檔回歸驗收（已套用 4 項最小修正）', () => {
       ).ok
     ).toBe(false);
 
+    expect(
+      parseAndMigrateSave(
+        JSON.stringify({
+          player: {},
+          npcs: [],
+        })
+      ).ok
+    ).toBe(false);
+
+    expect(
+      parseAndMigrateSave(
+        JSON.stringify({
+          player: { id: 'player', name: '甲' },
+          npcs: [{}],
+        })
+      ).ok
+    ).toBe(false);
+
+    // 合法空陣列 unlockedRecipes: [] 應原樣保留，不可被覆寫成全部解鎖
+    const validEmptyRecipes = createSaveEnvelope(createInitialGameState('空丹方測試'));
+    validEmptyRecipes.state.unlockedRecipes = [];
+    const parsedEmpty = parseAndMigrateSave(JSON.stringify(validEmptyRecipes));
+    expect(parsedEmpty.ok).toBe(true);
+    if (parsedEmpty.ok) {
+      expect(parsedEmpty.envelope.state.unlockedRecipes).toEqual([]);
+    }
+
     expect(parseAndMigrateSave('null').ok).toBe(false);
     expect(parseAndMigrateSave('"hello"').ok).toBe(false);
   });

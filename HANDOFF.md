@@ -1,5 +1,26 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / 製作人（Issue #2 第二輪 8 項 P0/P1 修正與 App 整合測試）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `fix/phase0-save-security-r2`（基於 `main` `2adbc14`；未合併 `main`，未啟動 Phase 1）。
+- **完成任務**：
+  1. 經製作人核准新增 devDependency `jsdom`。
+  2. 修正 `src/engine/saveManager.ts`：新增 `isValidCharacterRecord` 拒絕 `{}` 空角色；`unlockedRecipes` 僅對缺欄舊檔補預設值，合法空陣列 `[]` 原樣保留；統一 `canAutoUploadToCloud` 守門函式納入 `hasConflict` 與 `worldOwnerUserId` 歸屬檢查。
+  3. 修正 `src/lib/supabase.ts`：僅 `!data` 回傳 `not_found`，既有資料列但 `save_data: null` 回傳 `status: 'error'` 停寫保護。
+  4. 修正 `src/App.tsx`：追蹤 `worldOwnerUserIdRef` 防止 A→B 空帳號跨帳號複製；以 `authSessionSeqRef` 綁定衝突物件並在切換帳號時立即清空舊衝突；壞檔鎖定時禁用並攔截「保留本機並覆寫雲端」；移除登入讀取 effect 對 `localSaveBlocked` 的依賴避免重複讀取與重複彈衝突；實作 single-flight 寫入佇列 `enqueueCloudWrite` 合併最新快照防止延遲寫入逆序覆蓋；手動上傳按鈕統一經過守門檢查並於錯誤時禁用；拆出獨立 `[game]` effect 避免切換帳號誤判 `hasLocalUserChanges`。
+  5. 新增實際掛載 `<App />` 的 `jsdom` 整合測試 `src/App.integration.test.tsx`（5 tests），並補齊 `src/engine/phase0Regression.test.ts` 與 `src/lib/supabase.test.ts`。
+- **變更檔案**：`package.json`、`package-lock.json`、`src/engine/saveManager.ts`、`src/lib/supabase.ts`、`src/App.tsx`、`src/App.integration.test.tsx`、`src/engine/phase0Regression.test.ts`、`src/lib/supabase.test.ts`、`TASKS.md`、`HANDOFF.md`。
+- **測試指令及實際結果**：
+  - `npm test`（`vitest run`）：**通過**（含專案 4 檔 22/22 tests passed；本機含 `qa-phase0/` 共 8 檔 52/52 passed）。
+  - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
+  - **未測項**：Vercel 部署頁（https://nine-heavens.vercel.app/）真實測試帳號線上端對端實測。
+- **存檔影響**：完全向下相容 v0 / v1 存檔，保留合法空 `unlockedRecipes: []`，並強化跨帳號與並發寫入防護。
+- **阻礙**：無。
+- **下一步**：待 ChatGPT 覆核與製作人確認後合併 `fix/phase0-save-security-r2` 至 `main`，再展開 Phase 1。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT（Issue #2 4 項邊界修正已核准並合併至 main）
 - **日期**：2026-12-16
 - **執行者**：Antigravity

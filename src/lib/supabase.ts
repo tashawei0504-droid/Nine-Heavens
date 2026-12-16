@@ -32,8 +32,12 @@ export async function loadCloudSave(userId: string): Promise<CloudLoadResult> {
       return { status: 'error', error: error.message };
     }
 
-    if (!data || !data.save_data) {
+    if (!data) {
       return { status: 'not_found' };
+    }
+
+    if (!data.save_data) {
+      return { status: 'error', error: '雲端存檔列存在但內容為空（null），已停寫保護。' };
     }
 
     const parsed = parseAndMigrateSave(data.save_data);

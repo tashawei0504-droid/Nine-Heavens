@@ -44,6 +44,16 @@ describe('Supabase 雲端存檔隔離測試（mock client）', () => {
     expect(res).toEqual({ status: 'not_found' });
   });
 
+  it('既有資料列但 save_data 為 null 時回傳 status: error 停寫，不誤判為 not_found', async () => {
+    maybeSingleMock.mockResolvedValueOnce({
+      data: { save_data: null, updated_at: '2026-12-16T00:00:00Z' },
+      error: null,
+    });
+    const { loadCloudSave } = await import('./supabase');
+    const res = await loadCloudSave('user-1');
+    expect(res.status).toBe('error');
+  });
+
   it('雲端資料格式損毀時回傳 status: error 而非覆寫', async () => {
     maybeSingleMock.mockResolvedValueOnce({
       data: { save_data: { broken: true }, updated_at: '2026-12-16T00:00:00Z' },
