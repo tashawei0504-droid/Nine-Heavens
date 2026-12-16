@@ -17,5 +17,6 @@
 - [x] Phase 4 完整十階逐級升遷鏈與 NPC 官職聯動：於獨立分支 `feature/phase4-full-promotion`（`d600183`）補齊九部門十階編制（無品→九品→八品→…→一品）、跨部門平調不跳階、舊檔職位自動補齊、以及核心 NPC 預先任職與月度考評晉升天庭公報聯動，`phase4Offices.test.ts` 5/5、`App.integration.test.tsx` 21/21 與 `npm run build` 全數通過。
 - [x] Phase 5（紅線、姻緣、家庭——情感自主與因果連續）：於獨立分支 `feature/phase5-red-thread-family`（`8f90316`）完成並獲 `[CODEX-QA]` PASS，已依製作人核准快進合併至 `main`。
 - [x] Phase 6（歷劫、凡間人生、死亡、輪迴——跨人生可追溯）：於獨立分支 `feature/phase6-tribulation-reincarnation`（`b1e4cef`）完成並獲 `[CODEX-QA]` PASS，已依製作人核准快進合併至 `main`。
-- [x] Phase 7（天規、刑罰、經濟、節慶——事件連動）：於獨立分支 `feature/phase7-law-economy-festival` 建立九類天規違規與五級天刑（真相與證據分離支援冤案／翻案，三級刑罰撤職聯動強制下凡歷劫）、四幣別經濟（官職月俸＋生活水準自動扣款＋收支帳本）與年度／十年定期節慶（新歲、上元、七夕、中元、述職、十年蟠桃盛宴）事件連動，並整合至 `GameState` 與舊存檔遷移保護；`phase7Governance.test.ts` 3/3、`App.integration.test.tsx` 22/22 與 `npm run build` 全數通過。
+- [x] Phase 7（天規、刑罰、經濟、節慶——事件連動）：於獨立分支 `feature/phase7-law-economy-festival`（`67adff5`）完成並獲 `[CODEX-QA]` PASS，已依製作人核准快進合併至 `main`。
+- [x] Phase 8（仙居、簡單探索、多人互動——增加內容而非操作負擔）：於獨立分支 `feature/phase8-residence-explore-social` 建立仙居輕量書信（接受／婉拒／忽略＋未讀上限 8 封防洗版）、道侶共同居住、多人聚會自主互動與「仙友閒談」八卦、六地點簡單探索遭遇（含鬼市高階官職深度線報），並整合至 `GameState` 與舊存檔遷移保護；`phase8Social.test.ts` 3/3、`App.integration.test.tsx` 23/23 與 `npm run build` 全數通過。
 - [ ] 後續階段依 ROADMAP.md，不同 AI 不得同時修改同一核心檔案而不協調。

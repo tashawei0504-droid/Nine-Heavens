@@ -1,5 +1,21 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / 製作人（Phase 8 仙居、簡單探索與多人互動）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `feature/phase8-residence-explore-social`（基於已合併 Phase 7 之 `main` `67adff5`，未合併 `main`）。
+- **完成任務（對照 GAME_DESIGN.md Q17, Q18, Q20）**：
+  1. **仙居輕量書信與道侶同居**（`src/types/phase8.ts`、`src/engine/phase8Social.ts`）：支援邀約／贈禮／請託／八卦密報／日常問候五類書信，玩家可選擇接受／婉拒／忽略並更新情感；月度書信設有未讀上限（8 封）避免操作負擔；支援道侶共同居住（`cohabitantLifeIds`，不做家具或房屋養成）。
+  2. **多人聚會自主互動**（`src/engine/phase8Social.ts`）：`hostGathering` 支援邀請 2～4 位賓客（清茶雅集／瑤池仙宴／月下論道／私密密談），依賓客彼此既有情感（好感／怨恨）自主互動並寫入 `world.events` 與 `仙友閒談` 情報。
+  3. **六地點探索與舊檔保護**（`src/engine/phase8Social.ts`、`src/engine/simulation.ts`、`src/engine/saveManager.ts`）：`triggerLocationEncounter` 沿用既有六地點並依官職權限呈現鬼市深層線報；舊存檔缺 `socialSystem` 時遷移前自動備份原文至 `PRE_MIGRATION_BACKUP_KEY` 再補齊。
+- **變更檔案**：`src/types/phase8.ts`、`src/engine/phase8Social.ts`、`src/engine/phase8Social.test.ts`、`src/types/game.ts`、`src/engine/simulation.ts`、`src/engine/saveManager.ts`、`TASKS.md`、`HANDOFF.md`。
+- **測試指令及實際結果**：
+  - `npx vitest run src`：**通過**（146 files / 983 tests passed，含 `src/engine/phase8Social.test.ts` 3/3、`src/App.integration.test.tsx` 23/23）。
+  - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
+- **下一步**：請 `[CODEX-QA]` 覆核 `feature/phase8-residence-explore-social`，待製作人確認後再合併至 `main`。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / 製作人（Phase 7 天規、刑罰、經濟與節慶聯動）
 - **日期**：2026-12-16
 - **執行者**：Antigravity
