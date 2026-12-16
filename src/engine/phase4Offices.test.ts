@@ -130,6 +130,14 @@ describe('Phase 4 九部門、十階逐級升遷、防跳級與 NPC 官職聯動
 
     const seededIds = Object.keys(sys.careers);
     expect(seededIds.length).toBeGreaterThanOrEqual(9);
+    expect(sys.npcSeeded).toBe(true);
+
+    // 某 NPC 辭官後即使再次呼叫 seedInitialNpcOffices 也絕不被重設任職
+    const resignedNpcId = seededIds[0];
+    resignOffice(sys, resignedNpcId);
+    expect(sys.careers[resignedNpcId].positionId).toBeNull();
+    seedInitialNpcOffices(sys, world);
+    expect(sys.careers[resignedNpcId].positionId).toBeNull();
 
     // 推進 3 個月考核，應有核心 NPC 達標晉升並於 world.intels 寫入天庭公報
     let totalPromos = 0;

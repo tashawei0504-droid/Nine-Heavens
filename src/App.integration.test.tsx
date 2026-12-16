@@ -1048,4 +1048,53 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     expect(container.textContent).toContain('天元 1 年 9 月');
     expect(container.textContent).toContain('天界第 9 月');
   });
+
+  it('[UX-5] 舊版 27 職位空 careers v1 存檔載入前備份原文、補齊 90 職位與一次性 NPC 任職，結算三個月觸發 NPC 官職異動八卦', async () => {
+    const legacyV1 = createInitialGameState('舊編制仙君');
+    legacyV1.onboardingDone = true;
+    // 合成前版 27 職位編制（僅含各部 _clerk/_junior/_chief，空 incumbents 與空 careers，無 npcSeeded）
+    const legacyPositions: Record<string, unknown> = {};
+    Object.entries(legacyV1.officeSystem!.positions).forEach(([k, v]) => {
+      if (k.endsWith('_clerk') || k.endsWith('_junior') || k.endsWith('_chief')) {
+        legacyPositions[k] = { ...v, incumbents: [] };
+      }
+    });
+    expect(Object.keys(legacyPositions)).toHaveLength(27);
+    legacyV1.officeSystem = {
+      positions: legacyPositions as NonNullable<typeof legacyV1.officeSystem>['positions'],
+      careers: {},
+    };
+
+    const rawLegacy27 = JSON.stringify({
+      schemaVersion: 1,
+      savedAt: '2026-12-16T06:51:00.000Z',
+      ownerUserId: null,
+      state: legacyV1,
+    });
+    localStorage.setItem(STORAGE_KEY, rawLegacy27);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    // 遷移前原文必須備份
+    expect(localStorage.getItem(PRE_MIGRATION_BACKUP_KEY)).toBe(rawLegacy27);
+    // 補齊 90 職位且已一次性初始化 NPC 任職
+    const migratedSaved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    expect(Object.keys(migratedSaved.state.officeSystem.positions)).toHaveLength(90);
+    expect(migratedSaved.state.officeSystem.npcSeeded).toBe(true);
+    const npcCareerIds = Object.keys(migratedSaved.state.officeSystem.careers).filter(
+      (id) => id !== 'life_player'
+    );
+    expect(npcCareerIds.length).toBeGreaterThanOrEqual(9);
+
+    // 結算三個月，三界動態應出現 NPC 官職異動天庭公報
+    const nextMonthBtn = findButtonByText(container, '結算下月');
+    for (let i = 0; i < 3; i += 1) {
+      await act(async () => {
+        nextMonthBtn!.click();
+      });
+    }
+    expect(container.textContent).toContain('【仙官異動】');
+  });
 });

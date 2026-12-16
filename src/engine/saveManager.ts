@@ -2,7 +2,12 @@ import { PILL_RECIPES } from '../data/worldData';
 import { Character, GameState } from '../types/game';
 import { createPhase2World } from './phase2Engine';
 import { createEmptyWatchlist } from './phase3Gossip';
-import { createPhase4OfficeSystem, ensureDepartmentPositions } from './phase4Offices';
+import {
+  createPhase4OfficeSystem,
+  ensureDepartmentPositions,
+  needsOfficeRosterMigration,
+  seedInitialNpcOffices,
+} from './phase4Offices';
 
 export const STORAGE_KEY = 'jiuchongtian_simingbu_save_v2';
 export const CORRUPTED_BACKUP_KEY = 'jiuchongtian_simingbu_corrupted_backup';
@@ -137,6 +142,15 @@ export function sanitizeGameState(state: GameState): GameState {
       return w;
     })();
 
+  const officeSystem = ensureDepartmentPositions(
+    state.officeSystem
+      ? (JSON.parse(JSON.stringify(state.officeSystem)) as NonNullable<GameState['officeSystem']>)
+      : createPhase4OfficeSystem()
+  );
+  if (officeSystem.npcSeeded !== true) {
+    seedInitialNpcOffices(officeSystem, worldV2);
+  }
+
   return {
     ...state,
     gifts: state.gifts && typeof state.gifts === 'object' ? state.gifts : {},
@@ -152,7 +166,7 @@ export function sanitizeGameState(state: GameState): GameState {
     pendingEvent: state.pendingEvent ?? null,
     worldV2,
     watchlist: state.watchlist ?? createEmptyWatchlist(),
-    officeSystem: ensureDepartmentPositions(state.officeSystem ?? createPhase4OfficeSystem()),
+    officeSystem,
     // 舊檔缺少 onboardingDone 時預設為 true，絕不強制重開引導
     onboardingDone: typeof state.onboardingDone === 'boolean' ? state.onboardingDone : true,
     pendingPromotion: state.pendingPromotion ?? null,
@@ -212,6 +226,16 @@ export function parseAndMigrateSave(rawInput: string | unknown): ParseSaveResult
     const migratedPlayer = migrateCharacter(rawState.player as Partial<Character>, true);
     const migratedNpcs = (rawState.npcs as Partial<Character>[]).map((n) => migrateCharacter(n, false));
 
+    // 先在淨化／補齊前偵測是否缺少整合欄位或為舊版編制，避免被 in-place 補齊掩蓋
+    const missingUnifiedFields =
+      rawState.worldV2 === undefined ||
+      rawState.watchlist === undefined ||
+      rawState.officeSystem === undefined ||
+      rawState.onboardingDone === undefined ||
+      rawState.pendingPromotion === undefined ||
+      needsOfficeRosterMigration(rawState.officeSystem as GameState['officeSystem']);
+    const isMigrated = sourceVersion < CURRENT_SCHEMA_VERSION || missingUnifiedFields;
+
     const merged: GameState = sanitizeGameState({
       ...(rawState as unknown as GameState),
       year: typeof rawState.year === 'number' ? rawState.year : 1,
@@ -222,14 +246,6 @@ export function parseAndMigrateSave(rawInput: string | unknown): ParseSaveResult
       player: migratedPlayer,
       npcs: migratedNpcs,
     });
-
-    const missingUnifiedFields =
-      rawState.worldV2 === undefined ||
-      rawState.watchlist === undefined ||
-      rawState.officeSystem === undefined ||
-      rawState.onboardingDone === undefined ||
-      rawState.pendingPromotion === undefined;
-    const isMigrated = sourceVersion < CURRENT_SCHEMA_VERSION || missingUnifiedFields;
 
     return {
       ok: true,
