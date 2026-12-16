@@ -1,5 +1,22 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / Codex-QA（Issue #2 最後 2 項 P0 補齊）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `fix/phase0-save-security-r2`（未合併 `main`，未啟動 Phase 1）。
+- **完成任務**：
+  1. **[P0] 重掛後跨帳號上傳防護（`saveManager.ts`、`App.tsx`）**：於 `SaveEnvelope` 持久化 `ownerUserId`（舊檔保留原文備份且 `ownerUserId` 預設為 `null`）；`App.tsx` 開局即自本機存檔還原 `worldOwnerUserIdRef`，並在空雲端（`not_found`）時同時攔截「歸屬他人」與「既有本機檔但歸屬不明」兩種情況，停寫保護。
+  2. **[P0] 同一衝突不可提交相反選擇（`App.tsx`）**：新增 `conflictResolvingRef` 同步鎖、`conflictOpSeqRef` 操作序號與 `conflictResolving` 狀態；首次送出衝突選擇即同步鎖定並禁用兩個按鈕，回應核對 `sessionSeq` 與 `opSeq`，若失敗則保留衝突視窗並解鎖按鈕供重試。
+  3. 補齊 `src/App.integration.test.tsx` 兩項對應 `jsdom` 回歸測試（`[R2-P0-1]` 重掛跨帳號、`[R2-P0-2]` 衝突延遲重複點擊）。
+- **變更檔案**：`src/engine/saveManager.ts`、`src/App.tsx`、`src/App.integration.test.tsx`、`TASKS.md`、`HANDOFF.md`。
+- **測試指令及實際結果**：
+  - `npx vitest run src`：**通過**（專案 `src/` 4 檔 **24/24 tests passed**，含 `src/App.integration.test.tsx` 7/7 tests）。
+  - `npm run build`（`tsc -b && vite build`）：**通過**（0 errors）。
+  - **未測項**：Vercel 部署頁（https://nine-heavens.vercel.app/）真實測試帳號線上端對端實測。
+- **下一步**：待 ChatGPT / Codex-QA 覆核通過並由製作人核准後合併 `fix/phase0-save-security-r2` 至 `main`。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / 製作人（Issue #2 第二輪 8 項 P0/P1 修正與 App 整合測試）
 - **日期**：2026-12-16
 - **執行者**：Antigravity

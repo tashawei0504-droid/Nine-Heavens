@@ -63,6 +63,9 @@ export default function App() {
     cloudState: GameState;
     cloudUpdatedAt?: string;
   } | null>(null);
+  const [conflictResolving, setConflictResolving] = useState(false);
+  const conflictResolvingRef = useRef(false);
+  const conflictOpSeqRef = useRef(0);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('');
@@ -79,7 +82,9 @@ export default function App() {
   localSaveBlockedRef.current = localSaveBlocked;
   const gameRef = useRef(game);
   gameRef.current = game;
-  const worldOwnerUserIdRef = useRef<string | null>(null);
+  const worldOwnerUserIdRef = useRef<string | null>(
+    initialLoad.current.status === 'ok' ? initialLoad.current.ownerUserId : null
+  );
   const authSessionSeqRef = useRef(0);
 
   // 序列化雲端寫入佇列（single-flight + 合併最新快照，杜絕延遲寫入逆序覆蓋）
@@ -162,7 +167,10 @@ export default function App() {
     const sessionSeq = authSessionSeqRef.current;
     writeStateRef.current.pending = null;
 
-    // 切換帳號或登出時立即清除舊衝突與就緒狀態
+    // 切換帳號或登出時立即清除舊衝突、解鎖衝突操作鎖與就緒狀態
+    conflictResolvingRef.current = false;
+    conflictOpSeqRef.current += 1;
+    setConflictResolving(false);
     setCloudReadyUserId(null);
     setCloudConflict(null);
     setSyncErrorMsg('');
@@ -192,19 +200,22 @@ export default function App() {
           setSyncStatus('idle');
           return;
         }
-        // 禁止跨帳號複製：若目前世界屬於其他帳號，暫停自動上傳
-        if (
+        // 禁止跨帳號複製：若目前世界屬於其他帳號，或為本機既有檔但歸屬不明，皆暫停自動上傳
+        const isOwnedByOther =
           worldOwnerUserIdRef.current !== null &&
-          worldOwnerUserIdRef.current !== targetUserId
-        ) {
+          worldOwnerUserIdRef.current !== targetUserId;
+        const isExistingUnowned =
+          hasLocalExistingSave.current && worldOwnerUserIdRef.current === null;
+        if (isOwnedByOther || isExistingUnowned) {
           setSyncStatus('error');
-          setSyncErrorMsg('目前畫面為其他帳號之存檔，已暫停自動上傳以防止跨帳號覆寫。');
+          setSyncErrorMsg('偵測到本機存檔屬於其他帳號或歸屬不明，已暫停自動上傳以防止跨帳號覆寫。');
           return;
         }
         const up = await enqueueCloudWrite(targetUserId, gameRef.current, sessionSeq);
         if (!active || authSessionSeqRef.current !== sessionSeq) return;
         if (up.ok) {
           worldOwnerUserIdRef.current = targetUserId;
+          persistLocalSave(gameRef.current, targetUserId);
           setCloudReadyUserId(targetUserId);
           setSyncStatus('synced');
         } else {
@@ -259,7 +270,7 @@ export default function App() {
     }
 
     if (!localSaveBlocked) {
-      persistLocalSave(game);
+      persistLocalSave(game, worldOwnerUserIdRef.current);
     }
   }, [game, localSaveBlocked]);
 
@@ -295,6 +306,8 @@ export default function App() {
 
   const handleResolveConflict = async (choice: 'use_cloud' | 'use_local') => {
     if (!cloudConflict || !user) return;
+    // 同步鎖定：首次送出衝突選擇後，完成前絕不接受相反或重複選擇
+    if (conflictResolvingRef.current) return;
     if (
       cloudConflict.userId !== user.id ||
       cloudConflict.sessionSeq !== authSessionSeqRef.current
@@ -306,8 +319,11 @@ export default function App() {
     const sessionSeq = cloudConflict.sessionSeq;
 
     if (choice === 'use_cloud') {
+      conflictResolvingRef.current = true;
+      setConflictResolving(true);
       skipNextCloudPush.current = true;
       worldOwnerUserIdRef.current = targetUserId;
+      persistLocalSave(cloudConflict.cloudState, targetUserId);
       setLocalSaveBlocked(false);
       setCorruptedWarning(null);
       setGame(cloudConflict.cloudState);
@@ -315,19 +331,37 @@ export default function App() {
       setCloudConflict(null);
       setCloudReadyUserId(targetUserId);
       setSyncStatus('synced');
+      conflictResolvingRef.current = false;
+      setConflictResolving(false);
     } else {
       // 壞檔鎖定期間嚴禁將暫時新局覆寫至雲端
       if (localSaveBlocked) return;
+      conflictResolvingRef.current = true;
+      conflictOpSeqRef.current += 1;
+      const opSeq = conflictOpSeqRef.current;
+      setConflictResolving(true);
+
       const up = await enqueueCloudWrite(targetUserId, gameRef.current, sessionSeq);
-      if (authSessionSeqRef.current !== sessionSeq) return;
-      setCloudConflict(null);
+      if (
+        authSessionSeqRef.current !== sessionSeq ||
+        conflictOpSeqRef.current !== opSeq
+      ) {
+        return;
+      }
+
+      conflictResolvingRef.current = false;
+      setConflictResolving(false);
+
       if (up.ok) {
         worldOwnerUserIdRef.current = targetUserId;
+        persistLocalSave(gameRef.current, targetUserId);
+        setCloudConflict(null);
         setCloudReadyUserId(targetUserId);
         setSyncStatus('synced');
       } else {
+        // 寫入失敗時保留衝突視窗並解鎖按鈕，讓玩家可重試
         setSyncStatus('error');
-        setSyncErrorMsg(up.error ?? '覆寫雲端失敗');
+        setSyncErrorMsg(up.error ?? '覆寫雲端失敗，請重試');
       }
     }
   };
@@ -1997,15 +2031,23 @@ export default function App() {
               </div>
             </div>
             <div style={{ display: 'flex', gap: 10, marginTop: 16, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-              <button className="btn-jade" onClick={() => handleResolveConflict('use_cloud')}>
-                使用雲端存檔
+              <button
+                className="btn-jade"
+                disabled={conflictResolving}
+                onClick={() => handleResolveConflict('use_cloud')}
+              >
+                {conflictResolving ? '處理中...' : '使用雲端存檔'}
               </button>
               <button
                 className="btn-primary"
-                disabled={localSaveBlocked}
+                disabled={localSaveBlocked || conflictResolving}
                 onClick={() => handleResolveConflict('use_local')}
               >
-                {localSaveBlocked ? '本機壞檔鎖定（不可覆寫雲端）' : '保留本機並覆寫雲端'}
+                {localSaveBlocked
+                  ? '本機壞檔鎖定（不可覆寫雲端）'
+                  : conflictResolving
+                  ? '上傳中...'
+                  : '保留本機並覆寫雲端'}
               </button>
             </div>
           </div>

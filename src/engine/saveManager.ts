@@ -62,6 +62,7 @@ export function canAutoUploadToCloud(params: {
 export interface SaveEnvelope {
   schemaVersion: number;
   savedAt: string;
+  ownerUserId?: string | null;
   state: GameState;
 }
 
@@ -157,11 +158,15 @@ export function parseAndMigrateSave(rawInput: string | unknown): ParseSaveResult
     let sourceVersion = 0;
     let rawState: Record<string, unknown>;
     let savedAt = new Date().toISOString();
+    let ownerUserId: string | null = null;
 
     if (typeof record.schemaVersion === 'number' && isPlainObject(record.state)) {
       sourceVersion = record.schemaVersion;
       rawState = record.state;
       if (typeof record.savedAt === 'string') savedAt = record.savedAt;
+      if (typeof record.ownerUserId === 'string' && record.ownerUserId.trim().length > 0) {
+        ownerUserId = record.ownerUserId;
+      }
     } else {
       // v0 舊格式：直接儲存 GameState
       rawState = record;
@@ -201,6 +206,7 @@ export function parseAndMigrateSave(rawInput: string | unknown): ParseSaveResult
       envelope: {
         schemaVersion: CURRENT_SCHEMA_VERSION,
         savedAt,
+        ownerUserId,
         state: merged,
       },
       migratedFromVersion: sourceVersion < CURRENT_SCHEMA_VERSION ? sourceVersion : null,
@@ -213,10 +219,14 @@ export function parseAndMigrateSave(rawInput: string | unknown): ParseSaveResult
   }
 }
 
-export function createSaveEnvelope(state: GameState): SaveEnvelope {
+export function createSaveEnvelope(
+  state: GameState,
+  ownerUserId: string | null = null
+): SaveEnvelope {
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: new Date().toISOString(),
+    ownerUserId,
     state: sanitizeGameState(state),
   };
 }
@@ -226,7 +236,7 @@ export function createSaveEnvelope(state: GameState): SaveEnvelope {
  */
 export function loadLocalSave():
   | { status: 'empty' }
-  | { status: 'ok'; state: GameState; savedAt: string; migratedFrom: number | null }
+  | { status: 'ok'; state: GameState; savedAt: string; ownerUserId: string | null; migratedFrom: number | null }
   | { status: 'corrupted'; error: string; backupKey: string } {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -247,6 +257,7 @@ export function loadLocalSave():
       status: 'ok',
       state: result.envelope.state,
       savedAt: result.envelope.savedAt,
+      ownerUserId: result.envelope.ownerUserId ?? null,
       migratedFrom: result.migratedFromVersion,
     };
   } catch (err) {
@@ -258,9 +269,9 @@ export function loadLocalSave():
   }
 }
 
-export function persistLocalSave(state: GameState): boolean {
+export function persistLocalSave(state: GameState, ownerUserId: string | null = null): boolean {
   try {
-    const envelope = createSaveEnvelope(state);
+    const envelope = createSaveEnvelope(state, ownerUserId);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(envelope));
     return true;
   } catch {

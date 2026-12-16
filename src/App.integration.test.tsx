@@ -252,4 +252,93 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     });
     expect(writtenNames).toEqual(['QA1', 'QA2']);
   });
+
+  it('[R2-P0-1] 重新掛載後跨帳號上傳防護：A 選用雲端 QA_A → 登出 → 卸載重掛 → B 查無列，禁止上傳 QA_A', async () => {
+    const stateA = createInitialGameState('QA_A');
+    loadCloudSaveMock.mockResolvedValueOnce({
+      status: 'found',
+      envelope: createSaveEnvelope(stateA, 'user-A'),
+    });
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    await act(async () => {
+      emitAuth({ id: 'user-A', email: 'a@test.com' });
+    });
+    expect(container.textContent).toContain('QA_A');
+
+    // A 登出並卸載重掛（保留 localStorage）
+    await act(async () => {
+      emitAuth(null);
+    });
+    await act(async () => {
+      root.unmount();
+    });
+
+    root = createRoot(container);
+    loadCloudSaveMock.mockResolvedValueOnce({ status: 'not_found' });
+    await act(async () => {
+      root.render(<App />);
+    });
+    await act(async () => {
+      emitAuth({ id: 'user-B', email: 'b@test.com' });
+    });
+
+    expect(upsertCloudSaveMock).not.toHaveBeenCalled();
+  });
+
+  it('[R2-P0-2] 同一衝突不可提交相反選擇：點保留本機延遲中即禁用兩按鈕，再點使用雲端無效', async () => {
+    const localState = createInitialGameState('QA_L');
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(createSaveEnvelope(localState, 'user-A')));
+
+    const cloudState = createInitialGameState('QA_A');
+    loadCloudSaveMock.mockResolvedValueOnce({
+      status: 'found',
+      envelope: createSaveEnvelope(cloudState, 'user-A'),
+    });
+
+    const deferred: { resolve?: (v: { ok: boolean }) => void } = {};
+    const writtenNames: string[] = [];
+    upsertCloudSaveMock.mockImplementationOnce((_uid: string, st: { player: { name: string } }) => {
+      writtenNames.push(st.player.name);
+      return new Promise((resolve) => {
+        deferred.resolve = resolve;
+      });
+    });
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await act(async () => {
+      emitAuth({ id: 'user-A', email: 'a@test.com' });
+    });
+    expect(container.textContent).toContain('偵測到本機與雲端存檔差異');
+
+    const keepLocalBtn = findButtonByText(container, '保留本機並覆寫雲端');
+    const useCloudBtn = findButtonByText(container, '使用雲端存檔');
+    expect(keepLocalBtn).toBeDefined();
+    expect(useCloudBtn).toBeDefined();
+
+    // 點「保留本機並覆寫雲端」，upsert 尚在延遲中
+    await act(async () => {
+      keepLocalBtn!.click();
+    });
+
+    // 兩個按鈕應立即禁用，再點「使用雲端存檔」無效
+    expect(useCloudBtn?.disabled).toBe(true);
+    expect(keepLocalBtn?.disabled).toBe(true);
+    await act(async () => {
+      useCloudBtn!.click();
+    });
+
+    // 放行 upsert 成功 -> 本機與雲端皆保持 QA_L
+    await act(async () => {
+      deferred.resolve!({ ok: true });
+    });
+    expect(writtenNames).toEqual(['QA_L']);
+    expect(container.textContent).toContain('QA_L');
+    expect(container.textContent).not.toContain('QA_A');
+  });
 });
