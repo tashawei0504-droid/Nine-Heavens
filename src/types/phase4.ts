@@ -76,4 +76,6 @@ export interface OfficePermissions {
 export interface Phase4OfficeSystem {
   positions: Record<string, PositionSlot>;
   careers: Record<string, CareerRecord>;
+  /** 一次性核心 NPC 任職初始化標記（避免舊檔遷移漏初始化，亦絕不每月重設離職者） */
+  npcSeeded?: boolean;
 }

@@ -424,11 +424,27 @@ export function evaluateMonthlyPromotion(
 }
 
 /**
+ * 檢查是否為舊版編制（缺少十階完整 90 職位，或尚未進行一次性 NPC 官職初始化）
+ */
+export function needsOfficeRosterMigration(sys: Phase4OfficeSystem | undefined): boolean {
+  if (!sys || !sys.positions || !sys.careers) return true;
+  const expectedSlotCount = Object.keys(DEPARTMENTS).length * RANK_TIER_SPECS.length;
+  if (Object.keys(sys.positions).length < expectedSlotCount) return true;
+  if (sys.npcSeeded !== true) {
+    const hasAnyNpcCareer = Object.keys(sys.careers).some((id) => id !== 'life_player');
+    if (!hasAnyNpcCareer) return true;
+  }
+  return false;
+}
+
+/**
  * 為初始世界核心 NPC 預先安排九部門官職（符合 Q22「世界預先存在官職」），
- * 全程走 assignOffice 規則，保證防跳階與高階唯一職缺一致。
+ * 採一次性旗標 npcSeeded：完整保留既有玩家與 NPC 任職，絕不每月重設離職者。
  */
 export function seedInitialNpcOffices(sys: Phase4OfficeSystem, world: Phase2World): void {
   ensureDepartmentPositions(sys);
+  if (sys.npcSeeded === true) return;
+
   const deptIds = Object.keys(DEPARTMENTS) as DepartmentId[];
   const coreLifeIds = Object.entries(world.tiers)
     .filter(([, tier]) => tier === 'core')
@@ -436,8 +452,8 @@ export function seedInitialNpcOffices(sys: Phase4OfficeSystem, world: Phase2Worl
     .slice(0, 18);
 
   coreLifeIds.forEach((lifeId, idx) => {
-    const existing = sys.careers[lifeId];
-    if (existing?.positionId) return;
+    // 若該 NPC 已有履歷（含曾任職或已離職）皆完整保留，不覆蓋
+    if (sys.careers[lifeId]) return;
 
     const deptId = deptIds[idx % deptIds.length];
     const career = ensureCareerRecord(sys, lifeId);
@@ -450,6 +466,8 @@ export function seedInitialNpcOffices(sys: Phase4OfficeSystem, world: Phase2Worl
       assignOffice(sys, lifeId, `${deptId}_junior`);
     }
   });
+
+  sys.npcSeeded = true;
 }
 
 /**
