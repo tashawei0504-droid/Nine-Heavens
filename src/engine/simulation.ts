@@ -2,6 +2,7 @@ import { generateMonthlyMissions, HERBS, PILL_RECIPES } from '../data/worldData'
 import { createPhase2World, spawnOnDemandNpc, stepCelestialMonth } from './phase2Engine';
 import { createEmptyWatchlist } from './phase3Gossip';
 import {
+  completeRoutineDuty,
   createPhase4OfficeSystem,
   DEPARTMENTS,
   evaluateMonthlyPromotion,
@@ -765,7 +766,126 @@ export function resumePendingAction(prev: GameState): {
       `你續行【${action.label}】${completedDays} 日，修為精進 +${gain}。`
     );
   }
+  // CODEX-QA 公務 P1：公務僅在完整做滿剩餘天數（未再中斷）時才結算一次政績／功德／專精
+  if (action.type === 'duty' && !adv.interrupted && adv.next.officeSystem) {
+    const dutyRes = completeRoutineDuty(adv.next.officeSystem, 'life_player');
+    if (dutyRes.ok) {
+      syncPlayerOfficeIdentity(adv.next);
+      addChronicle(
+        adv.next,
+        '奇遇',
+        `${dutyRes.departmentName}公務`,
+        `你續行完成【${dutyRes.departmentName}】例行公務（共 3 日），政績 +6、功德 +5、${dutyRes.expertiseGained}專精 +3。`
+      );
+    }
+  }
   return { next: adv.next, resumedDays: completedDays, interrupted: adv.interrupted };
+}
+
+/**
+ * M22：每日依機率為已認識人物產生一則合理日常或八卦（不保證每日硬湊、不洩漏隱藏真相）
+ */
+function tryEmitDailyGossipOrSlice(state: GameState): boolean {
+  const knownSet = state.knownLifeIds ? new Set(state.knownLifeIds) : null;
+  const knownNpcs = knownSet ? state.npcs.filter((n) => knownSet.has(n.id)) : state.npcs;
+  if (knownNpcs.length === 0) return false;
+  if (Math.random() >= 0.22) return false;
+
+  const a = pick(knownNpcs);
+  const others = knownNpcs.filter((n) => n.id !== a.id);
+  if (others.length > 0 && Math.random() < 0.65) {
+    const b = pick(others);
+    const scene = pick(GOSSIP_SCENES)(a, b);
+    addChronicle(state, '八卦', `三界見聞：${a.name}與${b.name}`, scene, [a.id, b.id]);
+    return true;
+  }
+
+  const dailyLines = [
+    `【日常見聞】${a.sect}的【${a.name}】今日在雲海亭獨自品茗悟道，神色淡然，引得幾位路過仙友駐足寒暄。`,
+    `【司命手記】聽聞【${a.name}】近日忙於${a.sect}事務，托靈鶴捎來一盞清茶向你致意。`,
+    `【坊間傳聞】【${a.name}】在九重天坊市相中一枚古玉，與掌櫃討價還價半晌，趣聞傳遍半座仙街。`,
+  ];
+  addChronicle(state, '八卦', `三界日常：${a.name}`, pick(dailyLines), [a.id]);
+  return true;
+}
+
+/**
+ * M21：單一「時間自動推進」引擎（上限預設 30 日，可配置）
+ * 逐日演算直到首個可見事件發生即停：
+ * 1. 玩家待決策重大事件（pendingEvent）
+ * 2. 跨月實際發放仙俸（僅有任職官職者；未任職散仙無俸祿不因此停下）
+ * 3. 當日產生可見日常或八卦（至少涉及一名已認識人物）
+ * 若連續 maxDays 日無事件，停於上限並回報原因。
+ */
+export const AUTO_ADVANCE_MAX_DAYS = 30;
+
+export function autoAdvanceUntilEvent(
+  prev: GameState,
+  maxDays = AUTO_ADVANCE_MAX_DAYS
+): {
+  next: GameState;
+  daysAdvanced: number;
+  stopReason: 'pending_event' | 'salary_paid' | 'daily_gossip' | 'max_days_reached' | 'blocked_by_pending';
+  message: string;
+} {
+  if (prev.pendingEvent) {
+    return {
+      next: prev,
+      daysAdvanced: 0,
+      stopReason: 'blocked_by_pending',
+      message: '尚有待決策事件，請先完成處置後再推進時間。',
+    };
+  }
+
+  let cur = cloneState(prev);
+  let daysAdvanced = 0;
+
+  for (let i = 0; i < maxDays; i++) {
+    const hadOfficeBefore = Boolean(
+      cur.officeSystem?.careers?.life_player?.departmentId &&
+        cur.officeSystem?.careers?.life_player?.positionId
+    );
+    const adv = advanceDays(cur, 1, { allowInterrupt: true });
+    cur = adv.next;
+    daysAdvanced += 1;
+
+    if (cur.pendingEvent) {
+      return {
+        next: cur,
+        daysAdvanced,
+        stopReason: 'pending_event',
+        message: `推進 ${daysAdvanced} 日後遭遇待決策事件，時間已暫停。`,
+      };
+    }
+
+    // 跨月且實際任職發放仙俸（未任職散仙無俸祿，不因單純跨月無俸停下）
+    if (adv.monthsCrossed > 0 && hadOfficeBefore) {
+      return {
+        next: cur,
+        daysAdvanced,
+        stopReason: 'salary_paid',
+        message: `推進 ${daysAdvanced} 日至天元 ${cur.year} 年 ${cur.month} 月 1 日，已發放本月仙俸。`,
+      };
+    }
+
+    // M22：每日依機率產生已知人物日常／八卦，發生即停
+    const emitted = tryEmitDailyGossipOrSlice(cur);
+    if (emitted) {
+      return {
+        next: cur,
+        daysAdvanced,
+        stopReason: 'daily_gossip',
+        message: `推進 ${daysAdvanced} 日，吃瓜手札迎來新動態。`,
+      };
+    }
+  }
+
+  return {
+    next: cur,
+    daysAdvanced,
+    stopReason: 'max_days_reached',
+    message: `已平靜推進 ${daysAdvanced} 日，期間暫無特殊事件（可再次點擊「時間自動推進」續推）。`,
+  };
 }
 
 /**

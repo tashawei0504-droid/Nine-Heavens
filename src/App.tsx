@@ -37,6 +37,7 @@ import {
 import {
   addChronicle,
   advanceDays,
+  autoAdvanceUntilEvent,
   cancelPendingAction,
   cloneState,
   computeRelationLabel,
@@ -68,7 +69,10 @@ export default function App() {
     return createInitialGameState();
   });
 
-  const [activeTab, setActiveTab] = useState<'gossip' | 'roster' | 'offices' | 'explore' | 'residence' | 'bag' | 'settings'>('gossip');
+  const [activeTab, setActiveTab] = useState<'gossip' | 'roster' | 'offices' | 'explore' | 'residence' | 'bag' | 'market' | 'settings'>('gossip');
+  const [bagCategory, setBagCategory] = useState<'herbs' | 'pills' | 'clothes' | 'gifts'>('gifts');
+  const [marketCategory, setMarketCategory] = useState<'herbs' | 'pills' | 'clothes' | 'gifts'>('gifts');
+  const [autoAdvanceNotice, setAutoAdvanceNotice] = useState<string>('');
   const [currentLocation, setCurrentLocation] = useState<LocationId>('siming');
   const [officeNotice, setOfficeNotice] = useState<string>('');
   const [onboardingDept, setOnboardingDept] = useState<DepartmentId | 'none'>('siming');
@@ -657,16 +661,25 @@ export default function App() {
 
   const handleCompleteDuty = () => {
     setGame((prev) => {
-      const next = cloneState(prev);
-      if (!next.officeSystem) {
-        next.officeSystem = createPhase4OfficeSystem();
+      const career = prev.officeSystem?.careers?.life_player;
+      if (!career || !career.departmentId) {
+        setOfficeNotice('⚠️ 目前尚未任職任何天庭部門，無法執行公務。');
+        return prev;
       }
-      const res = completeRoutineDuty(next.officeSystem, 'life_player');
+      const adv = advanceDays(prev, 3, { actionType: 'duty', actionLabel: '辦理公務' });
+      // CODEX-QA 公務 P1：僅在 3 日全數完成（未中斷）時才結算政績／功德／專精；中斷則等續行完成才結算
+      if (adv.interrupted) {
+        setOfficeNotice(`⏸️ 辦理公務中途遭遇事件（尚餘 ${adv.remainingDays} 日），請先處置事件後選擇續行或取消。`);
+        return adv.next;
+      }
+      if (!adv.next.officeSystem) {
+        adv.next.officeSystem = createPhase4OfficeSystem();
+      }
+      const res = completeRoutineDuty(adv.next.officeSystem, 'life_player');
       if (!res.ok) {
         setOfficeNotice(`⚠️ ${res.error}`);
         return prev;
       }
-      const adv = advanceDays(next, 3, { actionType: 'duty', actionLabel: '辦理公務' });
       syncPlayerOfficeIdentity(adv.next);
       setOfficeNotice(
         `✅ 完成【${res.departmentName}】公務（耗時 3 日）：政績 +6、功德 +5、${res.expertiseGained}專精 +3。`
@@ -800,16 +813,12 @@ export default function App() {
     });
   };
 
-  const handleNextMonth = () => {
+  const handleAutoAdvance = () => {
     setLastDialogue('');
-    // P1-1：統一使用 advanceDays 推進至次月 1 日，確保跨月精力恢復、一次月結與「推進 1 日」完全一致
     setGame((prev) => {
-      const daysToNextMonth = DAYS_PER_MONTH - (prev.day ?? 1) + 1;
-      return advanceDays(prev, daysToNextMonth, {
-        actionType: 'rest',
-        actionLabel: '推進至次月',
-        allowInterrupt: false,
-      }).next;
+      const res = autoAdvanceUntilEvent(prev);
+      setAutoAdvanceNotice(res.message);
+      return res.next;
     });
   };
 
@@ -818,7 +827,10 @@ export default function App() {
     pillId?: string
   ) => {
     if (!selectedNpc) return;
-    const energyCheck = consumeSocialEnergy(game, 1);
+    // M20：日常交流（閒聊／贈丹／結侶）為 0 日消耗 1 精力（立即見效）；月下論道消耗 2 精力並推進 1 日（淨 -1）
+    const energyCost = action === 'dual_cultivate' ? 2 : 1;
+    const dayCost = action === 'dual_cultivate' ? 1 : 0;
+    const energyCheck = consumeSocialEnergy(game, energyCost);
     if (!energyCheck.ok) {
       alert(energyCheck.message ?? '社交精力不足！');
       return;
@@ -843,10 +855,12 @@ export default function App() {
     setLastDialogue(`${selectedNpc.name}：${dialogue}`);
 
     setGame((prev) => {
-      const deducted = consumeSocialEnergy(prev, 1);
+      const deducted = consumeSocialEnergy(prev, energyCost);
       if (!deducted.ok) return prev;
-      const adv = advanceDays(deducted.next, 1, { allowInterrupt: false });
-      const next = adv.next;
+      const next =
+        dayCost > 0
+          ? advanceDays(deducted.next, dayCost, { allowInterrupt: false }).next
+          : deducted.next;
       const npc = next.npcs.find((n) => n.id === selectedNpc.id);
       if (!npc) return prev;
       const rel = next.player.relations[npc.id];
@@ -1070,8 +1084,8 @@ export default function App() {
       if (((prev.gifts ?? {})[giftId] ?? 0) <= 0) return prev;
       const deducted = consumeSocialEnergy(prev, 1);
       if (!deducted.ok) return prev;
-      const adv = advanceDays(deducted.next, 1, { allowInterrupt: false });
-      const next = adv.next;
+      // M20：贈送珍寶為 0 日交流（扣 1 社交精力與 1 件禮物，立即見效，不扣舊 AP）
+      const next = deducted.next;
       next.gifts = next.gifts ?? {};
       next.gifts[giftId] -= 1;
       const npc = next.npcs.find((n) => n.id === selectedNpc.id);
@@ -1214,11 +1228,8 @@ export default function App() {
           <span className="stat-pill">天元 {game.year} 年 {game.month} 月 {game.day ?? 1} 日</span>
           <span className="stat-pill">社交精力：{game.socialEnergy ?? 10} / {game.maxSocialEnergy ?? 10}</span>
           <span className="stat-pill">仙晶：{game.spiritStones}</span>
-          <button onClick={() => setGame((prev) => advanceDays(prev, 1).next)}>
-            推進 1 日
-          </button>
-          <button className="btn-primary" onClick={handleNextMonth}>
-            結算下月 →
+          <button className="btn-primary" onClick={handleAutoAdvance}>
+            時間自動推進 →
           </button>
           {user ? (
             <button className="btn-jade" onClick={() => setShowAuthModal(true)}>
@@ -1230,6 +1241,29 @@ export default function App() {
           <button onClick={handleResetGame}>重開新局</button>
         </div>
       </header>
+
+      {/* M21：時間自動推進停止原因提示條 */}
+      {autoAdvanceNotice && (
+        <div
+          data-testid="auto-advance-notice"
+          style={{
+            marginBottom: 14,
+            padding: '8px 14px',
+            borderRadius: 12,
+            background: 'var(--bg-surface-low)',
+            border: '1px solid var(--border-strong)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            fontSize: 13,
+          }}
+        >
+          <span>⏳ {autoAdvanceNotice}</span>
+          <button style={{ fontSize: 11, padding: '2px 8px' }} onClick={() => setAutoAdvanceNotice('')}>
+            關閉
+          </button>
+        </div>
+      )}
 
       {/* P1-2：中斷多日行動之續行／取消提示條 */}
       {game.pendingAction && !game.pendingEvent && game.pendingAction.remainingDays > 0 && (
@@ -1491,6 +1525,12 @@ export default function App() {
               行囊
             </button>
             <button
+              className={`tab-btn ${activeTab === 'market' ? 'active' : ''}`}
+              onClick={() => setActiveTab('market')}
+            >
+              仙市
+            </button>
+            <button
               className={`tab-btn ${activeTab === 'settings' ? 'active' : ''}`}
               onClick={() => setActiveTab('settings')}
             >
@@ -1717,161 +1757,182 @@ export default function App() {
             </div>
           )}
 
+          {/* M19：行囊只顯示實際持有（數量 > 0）物品與仙晶，四分類切換避免長頁 */}
           {activeTab === 'bag' && (
             <div>
-              <h3 style={{ margin: '0 0 10px', fontSize: 15 }}>性格偏好珍寶（送對性格好感暴漲！）</h3>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
-                {GIFT_ITEMS.map((g) => (
-                  <div
-                    key={g.id}
-                    style={{
-                      border: '1px solid var(--border)',
-                      borderRadius: 8,
-                      padding: 10,
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 10,
-                      background: '#fdfaf4',
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: 14 }}>
-                        {g.name} <span className="tag">持有 {(game.gifts ?? {})[g.id] ?? 0}</span>
-                      </div>
-                      <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>{g.desc}</div>
-                    </div>
-                    <button className="btn-primary" onClick={() => handleBuyGift(g.id)}>
-                      購買（{g.price} 仙晶）
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              <h3 style={{ margin: '0 0 10px', fontSize: 15 }}>稀有仙草與現成高階丹藥</h3>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 8 }}>
-                {HERBS.filter((h) => h.grade !== '凡品').map((h) => (
-                  <div
-                    key={h.id}
-                    style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 10, background: '#faf5eb' }}
-                  >
-                    <div style={{ fontWeight: 700, fontSize: 13 }}>{h.name}（{h.grade}）</div>
-                    <div style={{ fontSize: 11, color: 'var(--ink-muted)', margin: '4px 0 8px' }}>
-                      庫存：{game.herbs[h.id] ?? 0}
-                    </div>
-                    <button onClick={() => handleBuyHerb(h.id)}>買 1 株（{h.value} 仙晶）</button>
-                  </div>
-                ))}
-                <div style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 10, background: '#faf5eb' }}>
-                  <div style={{ fontWeight: 700, fontSize: 13 }}>現成・牽絲情丹</div>
-                  <div style={{ fontSize: 11, color: 'var(--ink-muted)', margin: '4px 0 8px' }}>
-                    庫存：{game.pills['pill_qiansi'] ?? 0}
-                  </div>
-                  <button onClick={() => handleBuyPill('pill_qiansi', 50)}>買 1 顆（50 仙晶）</button>
-                </div>
-                <div style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 10, background: '#faf5eb' }}>
-                  <div style={{ fontWeight: 700, fontSize: 13 }}>現成・破境金丹</div>
-                  <div style={{ fontSize: 11, color: 'var(--ink-muted)', margin: '4px 0 8px' }}>
-                    庫存：{game.pills['pill_pojing'] ?? 0}
-                  </div>
-                  <button onClick={() => handleBuyPill('pill_pojing', 120)}>買 1 顆（120 仙晶）</button>
-                </div>
-              </div>
-              <hr style={{ margin: '18px 0', border: 'none', borderTop: '1px solid var(--border)' }} />
-
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
-                <h3 style={{ margin: 0, fontSize: 15 }}>霓裳閣（自穿加魅力，或贈與 NPC 當場換裝！）</h3>
-                <div style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span>贈衣對象：</span>
-                  <select
-                    value={giftTargetNpcId || game.npcs[0]?.id || ''}
-                    onChange={(e) => setGiftTargetNpcId(e.target.value)}
-                    style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid var(--border)' }}
-                  >
-                    {game.npcs.map((n) => (
-                      <option key={n.id} value={n.id}>
-                        {n.name}（{n.gender === 'male' ? '♂' : '♀'} {n.sect}）
-                      </option>
-                    ))}
-                  </select>
+                <span className="stat-pill">持有仙晶：{game.spiritStones}</span>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {(
+                    [
+                      ['herbs', '藥草'],
+                      ['pills', '仙丹'],
+                      ['clothes', '衣服'],
+                      ['gifts', '物品'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      className={bagCategory === key ? 'btn-primary' : ''}
+                      onClick={() => setBagCategory(key)}
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {COSMETIC_ITEMS.map((c) => {
-                  const owned = (game.wardrobe ?? {})[c.id] ?? 0;
-                  const targetId = giftTargetNpcId || game.npcs[0]?.id || '';
-                  return (
-                    <div
-                      key={c.id}
-                      style={{
-                        border: '1px solid var(--border)',
-                        borderRadius: 8,
-                        padding: 10,
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: 10,
-                        flexWrap: 'wrap',
-                        background: '#fdfaf4',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        {c.type === 'robe' ? (
-                          <div
-                            style={{
-                              width: 32,
-                              height: 32,
-                              borderRadius: 6,
-                              background: c.robeColor,
-                              border: `3px solid ${c.robeAccent}`,
-                            }}
-                          />
-                        ) : (
-                          <div
-                            style={{
-                              width: 32,
-                              height: 32,
-                              borderRadius: 6,
-                              background: '#f3e7d3',
-                              display: 'grid',
-                              placeItems: 'center',
-                              fontSize: 16,
-                            }}
-                          >
-                            ✦
-                          </div>
-                        )}
-                        <div>
-                          <div style={{ fontWeight: 700, fontSize: 14 }}>
-                            {c.name} <span className="tag">衣櫃持有 {owned}</span>
-                          </div>
-                          <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{c.desc}</div>
-                        </div>
+              {bagCategory === 'herbs' && (() => {
+                const owned = HERBS.filter((h) => (game.herbs[h.id] ?? 0) > 0);
+                return owned.length === 0 ? (
+                  <div style={{ fontSize: 13, color: 'var(--ink-muted)', padding: '12px 0' }}>目前未持有任何藥草。</div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {owned.map((h) => (
+                      <div key={h.id} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 10, background: 'var(--bg-surface-low)' }}>
+                        <strong>{h.name}</strong>（{h.grade}）<span className="tag">持有 {game.herbs[h.id]}</span>
+                        <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>{h.desc}</div>
                       </div>
+                    ))}
+                  </div>
+                );
+              })()}
 
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        <button className="btn-primary" onClick={() => handleBuyCosmetic(c.id)}>
-                          購買（{c.price} 仙晶）
-                        </button>
-                        <button
-                          className="btn-jade"
-                          disabled={owned <= 0}
-                          onClick={() => handleEquipPlayerCosmetic(c.id)}
-                        >
-                          自己穿上
-                        </button>
-                        <button
-                          disabled={owned <= 0 || !targetId}
-                          onClick={() => handleGiftCosmeticToNpc(c.id, targetId)}
-                        >
-                          贈與換裝
-                        </button>
+              {bagCategory === 'pills' && (() => {
+                const owned = PILL_RECIPES.filter((p) => (game.pills[p.id] ?? 0) > 0);
+                return owned.length === 0 ? (
+                  <div style={{ fontSize: 13, color: 'var(--ink-muted)', padding: '12px 0' }}>目前未持有任何仙丹。</div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {owned.map((p) => (
+                      <div key={p.id} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 10, background: 'var(--bg-surface-low)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <div>
+                          <strong>{p.name}</strong> <span className="tag tag-jade">持有 {game.pills[p.id]}</span>
+                          <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>{p.desc}</div>
+                        </div>
+                        <button onClick={() => handleUsePill(p.id)}>服用</button>
                       </div>
-                    </div>
-                  );
-                })}
+                    ))}
+                  </div>
+                );
+              })()}
+
+              {bagCategory === 'clothes' && (() => {
+                const owned = COSMETIC_ITEMS.filter((c) => ((game.wardrobe ?? {})[c.id] ?? 0) > 0);
+                return owned.length === 0 ? (
+                  <div style={{ fontSize: 13, color: 'var(--ink-muted)', padding: '12px 0' }}>目前未持有任何仙袍或額飾。</div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {owned.map((c) => (
+                      <div key={c.id} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 10, background: 'var(--bg-surface-low)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <div>
+                          <strong>{c.name}</strong> <span className="tag">持有 {(game.wardrobe ?? {})[c.id]}</span>
+                          <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>{c.desc}</div>
+                        </div>
+                        <button className="btn-jade" onClick={() => handleEquipPlayerCosmetic(c.id)}>自己穿上</button>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+
+              {bagCategory === 'gifts' && (() => {
+                const owned = GIFT_ITEMS.filter((g) => ((game.gifts ?? {})[g.id] ?? 0) > 0);
+                return owned.length === 0 ? (
+                  <div style={{ fontSize: 13, color: 'var(--ink-muted)', padding: '12px 0' }}>目前未持有任何珍寶物品，可前往「仙市」選購。</div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {owned.map((g) => (
+                      <div key={g.id} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 10, background: 'var(--bg-surface-low)' }}>
+                        <strong>{g.name}</strong> <span className="tag">持有 {(game.gifts ?? {})[g.id]}</span>
+                        <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>{g.desc}</div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+
+          {/* M19：獨立商場分頁「仙市」（四分類切換，購買扣仙晶並同步增加行囊持有數） */}
+          {activeTab === 'market' && (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+                <span className="stat-pill">可用仙晶：{game.spiritStones}</span>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {(
+                    [
+                      ['herbs', '藥草'],
+                      ['pills', '仙丹'],
+                      ['clothes', '衣服'],
+                      ['gifts', '物品'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      className={marketCategory === key ? 'btn-primary' : ''}
+                      onClick={() => setMarketCategory(key)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
+
+              {marketCategory === 'herbs' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {HERBS.map((h) => (
+                    <div key={h.id} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 10, background: 'var(--bg-surface-low)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <div>
+                        <strong>{h.name}</strong>（{h.grade}）<span className="tag">持有 {game.herbs[h.id] ?? 0}</span>
+                        <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>{h.desc}</div>
+                      </div>
+                      <button className="btn-primary" onClick={() => handleBuyHerb(h.id)}>購買（{h.value} 仙晶）</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {marketCategory === 'pills' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 10, background: 'var(--bg-surface-low)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div><strong>現成・牽絲情丹</strong> <span className="tag">持有 {game.pills['pill_qiansi'] ?? 0}</span></div>
+                    <button className="btn-primary" onClick={() => handleBuyPill('pill_qiansi', 50)}>購買（50 仙晶）</button>
+                  </div>
+                  <div style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 10, background: 'var(--bg-surface-low)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div><strong>現成・破境金丹</strong> <span className="tag">持有 {game.pills['pill_pojing'] ?? 0}</span></div>
+                    <button className="btn-primary" onClick={() => handleBuyPill('pill_pojing', 120)}>購買（120 仙晶）</button>
+                  </div>
+                </div>
+              )}
+
+              {marketCategory === 'clothes' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {COSMETIC_ITEMS.map((c) => (
+                    <div key={c.id} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 10, background: 'var(--bg-surface-low)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <div>
+                        <strong>{c.name}</strong> <span className="tag">持有 {(game.wardrobe ?? {})[c.id] ?? 0}</span>
+                        <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>{c.desc}</div>
+                      </div>
+                      <button className="btn-primary" onClick={() => handleBuyCosmetic(c.id)}>購買（{c.price} 仙晶）</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {marketCategory === 'gifts' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {GIFT_ITEMS.map((g) => (
+                    <div key={g.id} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 10, background: 'var(--bg-surface-low)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <div>
+                        <strong>{g.name}</strong> <span className="tag">持有 {(game.gifts ?? {})[g.id] ?? 0}</span>
+                        <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>{g.desc}</div>
+                      </div>
+                      <button className="btn-primary" onClick={() => handleBuyGift(g.id)}>購買（{g.price} 仙晶）</button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -2136,8 +2197,8 @@ export default function App() {
               </div>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-              <button onClick={() => handleNpcInteract('chat')}>閒聊敘舊（1 精力）</button>
-              <button onClick={() => handleNpcInteract('dual_cultivate')}>月下論道（1 精力）</button>
+              <button onClick={() => handleNpcInteract('chat')}>閒聊敘舊（-1 精力）</button>
+              <button onClick={() => handleNpcInteract('dual_cultivate')}>月下論道（-2 精力・1 日，淨 -1）</button>
               <button
                 onClick={() => {
                   const firstOwned = GIFT_ITEMS.find((g) => ((game.gifts ?? {})[g.id] ?? 0) > 0);
@@ -2145,7 +2206,10 @@ export default function App() {
                   setShowGiftPickerModal(true);
                 }}
               >
-                贈送珍寶
+                贈送珍寶（-1 精力）
+              </button>
+              <button className="btn-primary" onClick={() => handleNpcInteract('confess')}>
+                結為道侶（-1 精力）
               </button>
             </div>
             {lastDialogue && <div className="dialogue-box" style={{ marginTop: 10 }}>{lastDialogue}</div>}

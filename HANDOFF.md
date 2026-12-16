@@ -1,5 +1,21 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / 製作人（Issue #3 M19–M23 試玩修正與公務 P1）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `fix/m19-m23-gameplay-polish`（基於 `main` `8c2afa6`，回應 `#issuecomment-7778198398`、`#issuecomment-7778256411`、`#issuecomment-7778454180`，未合併 `main`）。
+- **完成任務**：
+  1. **M19 行囊／仙市分離與四分類切換（`src/App.tsx`）**：行囊僅顯示實際持有（數量 > 0）物品與仙晶，並以「藥草／仙丹／衣服／物品」四分類切換；新增獨立商場分頁「仙市」同採四分類購買並同步更新持有數與仙晶。
+  2. **M20 人物互動社交精力明確扣減（`src/App.tsx`）**：閒聊、贈送珍寶、結為道侶改為 0 日消耗 1 精力（立即觀察到 10 → 9），月下論道明示「-2 精力・1 日，淨 -1」；精力不足不得結算，取消不扣，完全不碰舊 AP。
+  3. **M21 單一「時間自動推進」按鈕（`src/engine/simulation.ts`、`src/App.tsx`）**：移除上方「推進 1 日」與「結算下月 →」，合併為唯一「時間自動推進」按鈕（上限 30 日，可配置）；逐日演算至首個可見事件即停（待決策重大事件、在職跨月發放仙俸、或已知人物日常／八卦），未任職散仙無俸祿不因跨月無俸停下，並顯示停止原因提示條。
+  4. **M22 吃瓜手札每日機率日常與八卦（`src/engine/simulation.ts`）**：新增 `tryEmitDailyGossipOrSlice`，隨日期推進依機率為已認識人物產生日常或八卦寫入手札，不硬湊、不洩漏隱藏真相。
+  5. **M23 結為道侶入口＋公務 3 日中斷不提前領獎 P1（`src/App.tsx`、`src/engine/simulation.ts`）**：共用角色詳情彈窗保留「結為道侶」；`handleCompleteDuty` 先檢資格再推進 3 日，僅在未中斷或於 `resumePendingAction` 續行做滿 3 日時才結算一次政績／功德／專精。
+- **測試與建置結果（僅計根目錄 `src/`，不含 `qa-*`）**：
+  - `npx vitest run --exclude "qa-*/**" src`：**通過（12 files / 79 tests passed）**，含 `src/engine/m01_m18.test.ts`（7/7）與 `src/App.integration.test.tsx`（24/24）。
+  - `npm run build`：**通過（0 errors）**。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / 製作人（Issue #3 三次覆核續行末日跨月 P1 修正）
 - **日期**：2026-12-16
 - **執行者**：Antigravity

@@ -12,6 +12,7 @@ import {
 import { parseAndMigrateSave } from './saveManager';
 import {
   advanceDays,
+  autoAdvanceUntilEvent,
   cancelPendingAction,
   consumeSocialEnergy,
   createInitialGameState,
@@ -254,6 +255,34 @@ describe('M01–M18 核心試玩修正驗收', () => {
       expect(res2.next.day).toBe(1);
       expect(res2.next.pendingEvent).not.toBeNull();
       expect(res2.next.pendingAction).toBeNull();
+    } finally {
+      Math.random = origRandom;
+    }
+  });
+
+  it('[M21-M22] 時間自動推進：有任職跨月領俸即停、未任職跨月不停、30 日無事件上限停止', () => {
+    const origRandom = Math.random;
+    // 固定 0.99 避開隨機事件與日常八卦，純測跨月領俸與 30 日上限
+    Math.random = () => 0.99;
+    try {
+      // 1. 有任職：1 月 30 日推進 1 日跨入 2 月 1 日發放仙俸即停
+      const employed = createInitialGameState('在職自動推');
+      employed.day = DAYS_PER_MONTH;
+      employed.pendingEvent = null;
+      applyEntryOffice(employed.officeSystem!, 'life_player', 'siming');
+      const r1 = autoAdvanceUntilEvent(employed, 30);
+      expect(r1.stopReason).toBe('salary_paid');
+      expect(r1.daysAdvanced).toBe(1);
+      expect(r1.next.month).toBe(2);
+      expect(r1.next.day).toBe(1);
+
+      // 2. 未任職散仙：1 月 30 日無俸祿，不得因單純跨月無俸停下，直推至 30 日上限
+      const unemployed = createInitialGameState('散仙自動推');
+      unemployed.day = DAYS_PER_MONTH;
+      unemployed.pendingEvent = null;
+      const r2 = autoAdvanceUntilEvent(unemployed, 30);
+      expect(r2.stopReason).toBe('max_days_reached');
+      expect(r2.daysAdvanced).toBe(30);
     } finally {
       Math.random = origRandom;
     }

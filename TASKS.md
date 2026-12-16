@@ -19,4 +19,5 @@
 - [x] Phase 6（歷劫、凡間人生、死亡、輪迴——跨人生可追溯）：於獨立分支 `feature/phase6-tribulation-reincarnation`（`b1e4cef`）完成並獲 `[CODEX-QA]` PASS，已依製作人核准快進合併至 `main`。
 - [x] Phase 7（天規、刑罰、經濟、節慶——事件連動）：於獨立分支 `feature/phase7-law-economy-festival` 建立九類天規違規與五級天刑（真相與證據分離支援冤案／翻案，三級刑罰撤職聯動強制下凡歷劫）、四幣別經濟（官職月俸＋生活水準自動扣款＋收支帳本）與年度／十年定期節慶（新歲、上元、七夕、中元、述職、十年蟠桃盛宴）事件連動，並整合至 `GameState` 與舊存檔遷移保護；`phase7Governance.test.ts` 3/3、`App.integration.test.tsx` 22/22 與 `npm run build` 全數通過。
 - [x] M01–M18 試玩修正（Issue #3）：於獨立分支 `fix/m01-m18-core-overhaul` 完成規格覆寫與 Batch A–D（動態小社交圈與按需 NPC 生成、八卦可見性過濾、移除司命簿窺探、日數制與社交精力 10 點每日恢復、多日事件中斷保留剩餘天數、官職任期門檻防 3 次公務直升與身分同步、仙居修練靜室、統一「人物名冊」原人像框與關注置頂／分類篩選／可關閉詳情彈窗／預設收折履歷、背包選擇器贈禮與左側背包入口、保守舊檔遷移備份），根目錄 `src/` 12 檔 75/75 tests passed、`npm run build` 0 errors，待覆核與製作人確認後合併 `main`。
+- [x] M19–M23 試玩修正與公務 P1（Issue #3）：於獨立分支 `fix/m19-m23-gameplay-polish` 完成行囊／仙市分離四分類、0 日互動社交精力立即扣減、上方合併為單一「時間自動推進」按鈕（含跨月發俸／散仙無俸不停／30 日上限／已知人物日常八卦）、共用詳情彈窗補回「結為道侶」與公務 3 日中斷不提前領獎修正，根目錄 `src/` 12 檔 79/79 tests passed、`npm run build` 0 errors，待覆核與製作人確認後合併 `main`。
 - [ ] 後續階段依 ROADMAP.md，不同 AI 不得同時修改同一核心檔案而不協調。

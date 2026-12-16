@@ -988,17 +988,23 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     // 不可有直接「晉升主官」按鈕
     expect(findButtonByText(container, '晉升主官')).toBeUndefined();
 
-    // M03–M04：辦理公務改為消耗 3 日（不消耗社交精力，無舊 AP 阻擋）
-    expect(container.textContent).toContain('天元 1 年 1 月 1 日');
-    expect(container.textContent).toContain('社交精力：10 / 10');
-    const dutyBtn = findButtonByText(container, '辦理公務：');
-    expect(dutyBtn).toBeDefined();
-    await act(async () => {
-      dutyBtn!.click();
-    });
-    expect(container.textContent).toContain('天元 1 年 1 月 4 日');
-    expect(container.textContent).toContain('社交精力：10 / 10');
-    expect(container.textContent).toContain('政績：6');
+    // M03–M04：辦理公務改為消耗 3 日（不消耗社交精力，無舊 AP 阻擋）；固定 random 避開隨機中斷
+    const origRand = Math.random;
+    Math.random = () => 0.99;
+    try {
+      expect(container.textContent).toContain('天元 1 年 1 月 1 日');
+      expect(container.textContent).toContain('社交精力：10 / 10');
+      const dutyBtn = findButtonByText(container, '辦理公務：');
+      expect(dutyBtn).toBeDefined();
+      await act(async () => {
+        dutyBtn!.click();
+      });
+      expect(container.textContent).toContain('天元 1 年 1 月 4 日');
+      expect(container.textContent).toContain('社交精力：10 / 10');
+      expect(container.textContent).toContain('政績：6');
+    } finally {
+      Math.random = origRand;
+    }
 
     // 切去「三界探索」再切回「仙官公務」，政績與官職必須完整保留
     const exploreTab = findButtonByText(container, '三界探索');
@@ -1041,14 +1047,20 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     expect(container.textContent).toContain('天元 1 年 8 月');
     expect(container.textContent).toContain('天界第 8 月');
 
-    // 結算下月後兩曆同步推進為 9
-    const nextMonthBtn = findButtonByText(container, '結算下月');
-    expect(nextMonthBtn).toBeDefined();
-    await act(async () => {
-      nextMonthBtn!.click();
-    });
-    expect(container.textContent).toContain('天元 1 年 9 月');
-    expect(container.textContent).toContain('天界第 9 月');
+    // 透過單一「時間自動推進」跨月後兩曆同步推進為 9
+    const origRand = Math.random;
+    Math.random = () => 0.99;
+    try {
+      const autoBtn = findButtonByText(container, '時間自動推進');
+      expect(autoBtn).toBeDefined();
+      await act(async () => {
+        autoBtn!.click();
+      });
+      expect(container.textContent).toContain('天元 1 年 9 月');
+      expect(container.textContent).toContain('天界第 9 月');
+    } finally {
+      Math.random = origRand;
+    }
   });
 
   it('[UX-5] 舊版 27 職位空 careers v1 存檔載入前備份原文、補齊 90 職位與一次性 NPC 任職，結算三個月觸發 NPC 官職異動八卦', async () => {
@@ -1091,20 +1103,26 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     // M01 初期小人口下仍會為所有初期核心 NPC 預先任職
     expect(npcCareerIds.length).toBeGreaterThanOrEqual(4);
 
-    // 結算 6 個月（若遇突發待決策事件先選擇處置再續行），滿足任期後三界動態應出現 NPC 官職異動天庭公報
-    const nextMonthBtn = findButtonByText(container, '結算下月');
-    for (let i = 0; i < 6; i += 1) {
-      const modalChoice = container.querySelector('.modal-card button') as HTMLButtonElement | null;
-      if (modalChoice) {
+    // 結算 6 個月（固定 random 避開日常事件直接逐月推進），滿足任期後三界動態應出現 NPC 官職異動天庭公報
+    const origRand = Math.random;
+    Math.random = () => 0.99;
+    try {
+      const autoBtn = findButtonByText(container, '時間自動推進');
+      for (let i = 0; i < 6; i += 1) {
+        const modalChoice = container.querySelector('.modal-card button') as HTMLButtonElement | null;
+        if (modalChoice) {
+          await act(async () => {
+            modalChoice.click();
+          });
+        }
         await act(async () => {
-          modalChoice.click();
+          autoBtn!.click();
         });
       }
-      await act(async () => {
-        nextMonthBtn!.click();
-      });
+      expect(container.textContent).toContain('【仙官異動】');
+    } finally {
+      Math.random = origRand;
     }
-    expect(container.textContent).toContain('【仙官異動】');
   });
 
   it('[UX-6] 舊檔缺 governanceSystem（spiritStones=350）遷移備份原文，錢包與仙晶結算後同步為 335 並重掛保留', async () => {
@@ -1132,13 +1150,95 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     expect(afterLoad.state.spiritStones).toBe(350);
     expect(afterLoad.state.governanceSystem.wallet.仙晶).toBe(350);
 
-    // 結算下月（1 月 -> 2 月上元燈會，未任職常規扣 15）-> 兩者皆必須為 335
-    const nextMonthBtn = findButtonByText(container, '結算下月');
+    // 透過「時間自動推進」跨月（1 月 -> 2 月，未任職常規扣 15）-> 兩者皆必須為 335
+    const origRand = Math.random;
+    Math.random = () => 0.99;
+    try {
+      const autoBtn = findButtonByText(container, '時間自動推進');
+      await act(async () => {
+        autoBtn!.click();
+      });
+      const afterSettle = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+      expect(afterSettle.state.spiritStones).toBe(335);
+      expect(afterSettle.state.governanceSystem.wallet.仙晶).toBe(335);
+    } finally {
+      Math.random = origRand;
+    }
+  });
+
+  it('[M19-M23 & 公務 P1] 單一時間自動推進、行囊/仙市分離、0 日交流精力 10→9、公務中斷不提前領獎、結為道侶', async () => {
+    const state = createInitialGameState('全項驗證');
+    state.onboardingDone = true;
+    state.gifts = {};
+    state.spiritStones = 200;
+    const targetNpc = state.npcs[0];
+    state.player.relations[targetNpc.id] = {
+      targetId: targetNpc.id,
+      affection: 100,
+      label: '情愫暗生',
+      memory: ['相知'],
+    };
+    targetNpc.relations[state.player.id] = {
+      targetId: state.player.id,
+      affection: 100,
+      label: '情愫暗生',
+      memory: [],
+    };
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        schemaVersion: 1,
+        savedAt: '2026-12-16T16:45:00.000Z',
+        ownerUserId: null,
+        state,
+      })
+    );
+
     await act(async () => {
-      nextMonthBtn!.click();
+      root.render(<App />);
     });
-    const afterSettle = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-    expect(afterSettle.state.spiritStones).toBe(335);
-    expect(afterSettle.state.governanceSystem.wallet.仙晶).toBe(335);
+
+    // M21：上方僅有單一「時間自動推進」按鈕，無「推進 1 日」「結算下月」
+    expect(findButtonByText(container, '時間自動推進')).toBeDefined();
+    expect(findButtonByText(container, '推進 1 日')).toBeUndefined();
+    expect(findButtonByText(container, '結算下月')).toBeUndefined();
+
+    // M19：行囊（物品分類）無未持有商品；前往仙市購買後同步扣仙晶並出現於行囊
+    const bagTab = findButtonByText(container, '行囊');
+    await act(async () => {
+      bagTab!.click();
+    });
+    expect(container.textContent).toContain('目前未持有任何珍寶物品');
+    const marketTab = findButtonByText(container, '仙市');
+    await act(async () => {
+      marketTab!.click();
+    });
+    const buyBtn = findButtonByText(container, '購買（');
+    expect(buyBtn).toBeDefined();
+    await act(async () => {
+      buyBtn!.click();
+    });
+    await act(async () => {
+      bagTab!.click();
+    });
+    expect(container.textContent).toContain('持有 1');
+
+    // M20 & M23：開啟人物名冊 → 點人物開詳情 → 0 日結為道侶，精力立即 10 → 9 且關係變為道侶
+    const rosterBtn = findButtonByText(container, '人物名冊');
+    await act(async () => {
+      rosterBtn!.click();
+    });
+    const card = container.querySelector('.npc-card') as HTMLElement | null;
+    await act(async () => {
+      card!.click();
+    });
+    const confessBtn = findButtonByText(container, '結為道侶');
+    expect(confessBtn).toBeDefined();
+    await act(async () => {
+      confessBtn!.click();
+    });
+    expect(container.textContent).toContain('社交精力：9 / 10');
+    const savedAfterConfess = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    expect(savedAfterConfess.state.player.relations[targetNpc.id].label).toBe('道侶');
   });
 });
