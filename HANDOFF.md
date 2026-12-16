@@ -1,5 +1,18 @@
 # 交接紀錄
 
+## 2026-12-16 Antigravity → ChatGPT / 製作人（Issue #3 二次覆核跨月中斷 P1 修正）
+- **日期**：2026-12-16
+- **執行者**：Antigravity
+- **分支及基準**：`fix/m01-m18-core-overhaul`（回應 `[CODEX-QA]` `#issuecomment-7776925462`，未合併 `main`）。
+- **完成修正**：
+  1. **跨月新決策立即中斷（`src/engine/simulation.ts`）**：`advanceDays` 於跨月呼叫 `advanceMonth` 後立即檢查 `cur.pendingEvent`，若月結產生新待決策且仍有剩餘天數，立即寫入 `cur.pendingAction` 並回傳 `interrupted: true` 與 `remainingDays`，絕不越過待決策（1 月 30 日閉關 15 日跨月出事件即停在 2 月 1 日、保留 14 日）。
+  2. **移除殘留 AP 呼叫（`src/App.tsx`）**：煉丹與任務移除舊 `consumeAction`，改以 `advanceDays` 消耗日數。
+- **測試與建置結果（僅計根目錄 `src/`，不含 `qa-*`）**：
+  - `npx vitest run --exclude "qa-*/**" src`：**通過（12 files / 77 tests passed）**，含 `src/engine/m01_m18.test.ts` `[CODEX-QA R2-P1]` 強制月結出事件回歸測試（6/6）。
+  - `npm run build`：**通過（0 errors）**。
+
+---
+
 ## 2026-12-16 Antigravity → ChatGPT / 製作人（Issue #3 M01–M18 覆核 3 組 P1 修正）
 - **日期**：2026-12-16
 - **執行者**：Antigravity

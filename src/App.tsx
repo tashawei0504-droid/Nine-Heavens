@@ -944,17 +944,18 @@ export default function App() {
         alert('所需仙草不足！');
         return prev;
       }
-      if (!consumeAction(next)) return prev;
-      next.herbs[recipe.requiredHerbId] -= recipe.requiredHerbCount;
-      next.pills[recipe.id] = (next.pills[recipe.id] ?? 0) + 1;
-      next.player.alchemy = Math.min(100, next.player.alchemy + 3);
+      const adv = advanceDays(next, 1, { allowInterrupt: false });
+      const refined = adv.next;
+      refined.herbs[recipe.requiredHerbId] -= recipe.requiredHerbCount;
+      refined.pills[recipe.id] = (refined.pills[recipe.id] ?? 0) + 1;
+      refined.player.alchemy = Math.min(100, refined.player.alchemy + 3);
       addChronicle(
-        next,
+        refined,
         '丹道',
         `煉成${recipe.name}`,
-        `司命丹爐青煙嫋嫋，你成功煉製出 1 顆【${recipe.name}】（丹道 +3）。`
+        `司命丹爐青煙嫋嫋，你耗時一日成功煉製出 1 顆【${recipe.name}】（丹道 +3）。`
       );
-      return next;
+      return refined;
     });
   };
 
@@ -984,18 +985,21 @@ export default function App() {
       const next = cloneState(prev);
       const m = next.missions.find((item) => item.id === missionId);
       if (!m || m.completed) return prev;
-      if (!consumeAction(next)) return prev;
-      m.completed = true;
-      next.spiritStones += m.rewardStones;
-      next.player.realm.exp += m.rewardExp;
-      next.player.alchemy = Math.min(100, next.player.alchemy + m.rewardAlchemy);
+      const adv = advanceDays(next, 2, { allowInterrupt: false });
+      const doneState = adv.next;
+      const doneMission = doneState.missions.find((item) => item.id === missionId);
+      if (!doneMission) return prev;
+      doneMission.completed = true;
+      doneState.spiritStones += doneMission.rewardStones;
+      doneState.player.realm.exp += doneMission.rewardExp;
+      doneState.player.alchemy = Math.min(100, doneState.player.alchemy + doneMission.rewardAlchemy);
       addChronicle(
-        next,
+        doneState,
         '宗門',
-        `完成差事：${m.title}`,
-        `獲得仙晶 +${m.rewardStones}、修為 +${m.rewardExp}、丹道 +${m.rewardAlchemy}。`
+        `完成差事：${doneMission.title}`,
+        `耗時二日完成差事，獲得仙晶 +${doneMission.rewardStones}、修為 +${doneMission.rewardExp}、丹道 +${doneMission.rewardAlchemy}。`
       );
-      return next;
+      return doneState;
     });
   };
 

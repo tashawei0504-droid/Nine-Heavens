@@ -215,4 +215,32 @@ describe('M01–M18 核心試玩修正驗收', () => {
     expect(afterGiftDay.socialEnergy).toBe(4);
     expect(afterGiftDay.actionPoints).toBe(3);
   });
+
+  it('[CODEX-QA R2-P1] 1 月 30 日閉關 15 日跨月產生新待決策時，立即停在 2 月 1 日並保留 14 日', () => {
+    const origRandom = Math.random;
+    // 強制 advanceMonth 的 45% pendingEvent 抽中（Math.random() < 0.45）
+    Math.random = () => 0.1;
+    try {
+      const s = createInitialGameState('跨月中斷測試');
+      s.year = 1;
+      s.month = 1;
+      s.day = DAYS_PER_MONTH;
+      s.pendingEvent = null;
+      s.pendingAction = null;
+
+      const res = advanceDays(s, 15, {
+        actionType: 'seclude',
+        actionLabel: '仙居閉關',
+      });
+      expect(res.interrupted).toBe(true);
+      expect(res.monthsCrossed).toBe(1);
+      expect(res.next.month).toBe(2);
+      expect(res.next.day).toBe(1);
+      expect(res.next.pendingEvent).not.toBeNull();
+      expect(res.remainingDays).toBe(14);
+      expect(res.next.pendingAction?.remainingDays).toBe(14);
+    } finally {
+      Math.random = origRandom;
+    }
+  });
 });

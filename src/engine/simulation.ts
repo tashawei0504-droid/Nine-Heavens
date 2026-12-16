@@ -690,6 +690,24 @@ export function advanceDays(
       if (preservedKnown) cur.knownLifeIds = preservedKnown;
       if (preservedPendingAction) cur.pendingAction = preservedPendingAction;
       monthsCrossed += 1;
+
+      // P1：月結若產生新的 pendingEvent，立即中斷多日行動並保存剩餘天數，絕不越過待決策
+      const remainingAfterMonth = days - step - 1;
+      if (cur.pendingEvent) {
+        if (remainingAfterMonth > 0 && options.allowInterrupt !== false) {
+          cur.pendingAction = {
+            type: options.actionType ?? 'rest',
+            label: options.actionLabel ?? '日程推進',
+            remainingDays: remainingAfterMonth,
+          };
+        }
+        return {
+          next: cur,
+          interrupted: true,
+          remainingDays: remainingAfterMonth,
+          monthsCrossed,
+        };
+      }
     }
 
     const remaining = days - step - 1;
