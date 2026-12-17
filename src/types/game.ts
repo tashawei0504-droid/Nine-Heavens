@@ -237,6 +237,7 @@ export interface GameState {
   tribulationSystem?: Phase6TribulationSystem;
   governanceSystem?: Phase7GovernanceSystem;
   socialSystem?: Phase8SocialSystem;
+  paperDollPackId?: string;
   onboardingDone?: boolean;
   pendingPromotion?: PromotionProposal | null;
   aiSettings: {

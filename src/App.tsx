@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { AvatarSvg } from './components/AvatarSvg';
+import { PaperDollBust } from './components/PaperDollBust';
 import { Phase3GossipPanel } from './components/Phase3GossipPanel';
 import { Phase4OfficePanel } from './components/Phase4OfficePanel';
 import { COSMETIC_ITEMS, GIFT_ITEMS, HERBS, LOCATIONS, PILL_RECIPES } from './data/worldData';
@@ -31,6 +32,12 @@ import {
   resolveOrRegisterNpcLifeId,
   respondToLetter,
 } from './engine/phase8Social';
+import {
+  applyOutfitPreset,
+  DEFAULT_PAPER_DOLL_PACK_ID,
+  listPaperDollAssetPacks,
+  OUTFIT_PRESETS,
+} from './engine/phase9PaperDoll';
 import {
   canAutoUploadToCloud,
   CORRUPTED_BACKUP_KEY,
@@ -2530,7 +2537,12 @@ export default function App() {
           <div className="modal-card" style={{ width: 'min(540px, 94vw)' }} onClick={(e) => e.stopPropagation()}>
             <h3 style={{ marginTop: 0 }}>更名與仙姿捏臉</h3>
             <div style={{ display: 'flex', gap: 16, alignItems: 'center', marginBottom: 14, flexWrap: 'wrap' }}>
-              <AvatarSvg genes={game.player.avatar} gender="female" size={108} />
+              <PaperDollBust
+                genes={game.player.avatar}
+                gender={game.player.gender}
+                size={108}
+                packId={game.paperDollPackId ?? DEFAULT_PAPER_DOLL_PACK_ID}
+              />
               <div style={{ flex: 1, minWidth: 180 }}>
                 <div style={{ fontSize: 12 }}>玩家道號（名字）</div>
                 <input
@@ -2559,6 +2571,61 @@ export default function App() {
                   </div>
                 )}
                 <button onClick={handleRerollPlayerAvatar}>隨機重骰整套仙姿</button>
+              </div>
+            </div>
+
+            {/* Phase 9：胸像紙娃娃素材包切換與 0 日換裝仙袍預設（不耗日數、不扣精力、舊角色不變） */}
+            <div
+              data-testid="paper-doll-controls"
+              style={{
+                border: '1px solid var(--border)',
+                borderRadius: 10,
+                padding: 10,
+                marginBottom: 12,
+                background: 'var(--bg-surface-low)',
+                fontSize: 12,
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+                <strong>胸像紙娃娃素材包</strong>
+                <select
+                  aria-label="選擇紙娃娃素材包"
+                  className="input-field"
+                  style={{ width: 'auto', minWidth: 180, margin: 0 }}
+                  value={game.paperDollPackId ?? DEFAULT_PAPER_DOLL_PACK_ID}
+                  onChange={(e) => {
+                    const packId = e.target.value;
+                    setGame((prev) => {
+                      const next = cloneState(prev);
+                      next.paperDollPackId = packId;
+                      return next;
+                    });
+                  }}
+                >
+                  {listPaperDollAssetPacks().map((pack) => (
+                    <option key={pack.packId} value={pack.packId}>
+                      {pack.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                <span style={{ color: 'var(--ink-muted)' }}>0 日換裝仙袍：</span>
+                {OUTFIT_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      setGame((prev) => {
+                        const next = cloneState(prev);
+                        next.player.avatar = applyOutfitPreset(next.player.avatar, preset.id);
+                        return next;
+                      });
+                    }}
+                  >
+                    {preset.name}
+                  </button>
+                ))}
               </div>
             </div>
 

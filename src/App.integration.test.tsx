@@ -1369,4 +1369,43 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     expect(container.textContent).toContain(`同住道侶：${targetNpc.name}`);
     expect(container.textContent).toContain(`${targetNpc.name}（已同住）`);
   });
+
+  it('[Phase 9 PaperDoll] 舊存檔相容預設素材包，捏臉彈窗支援胸像紙娃娃預覽與 0 日換裝且重載保留', async () => {
+    const legacy = createInitialGameState('換裝仙官');
+    legacy.onboardingDone = true;
+    const origFaceShape = legacy.player.avatar.faceShape;
+    const origHairStyle = legacy.player.avatar.hairStyle;
+    delete legacy.paperDollPackId;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(createSaveEnvelope(legacy, null)));
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    const customizeBtn = findButtonByText(container, '更名 / 捏臉');
+    expect(customizeBtn).toBeDefined();
+    await act(async () => {
+      customizeBtn!.click();
+    });
+
+    const bust = container.querySelector('[data-testid="paper-doll-bust"]');
+    expect(bust).not.toBeNull();
+    expect(bust?.getAttribute('data-pack-id')).toBe('default-svg-procedural');
+
+    // 點擊 0 日換裝預設「瑤池月白衫」
+    const outfitBtn = findButtonByText(container, '瑤池月白衫');
+    expect(outfitBtn).toBeDefined();
+    await act(async () => {
+      outfitBtn!.click();
+    });
+
+    // 驗證 0 日換裝不耗日數、不扣社交精力，且只改服飾配色不改動五官基因
+    expect(container.textContent).toContain('天元 1 年 1 月 1 日');
+    expect(container.textContent).toContain('社交精力：10 / 10');
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    expect(saved.state.player.avatar.robeColor).toBe('#e8e4dc');
+    expect(saved.state.player.avatar.robeAccent).toBe('#7c9a82');
+    expect(saved.state.player.avatar.faceShape).toBe(origFaceShape);
+    expect(saved.state.player.avatar.hairStyle).toBe(origHairStyle);
+  });
 });
