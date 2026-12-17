@@ -2217,12 +2217,23 @@ export default function App() {
               const knownSet = game.knownLifeIds ? new Set(game.knownLifeIds) : null;
               const renderClickableText = (text: string, involvedIds?: string[]) => {
                 if (!involvedIds || involvedIds.length === 0) return text;
+                // M27 P1：顯示前先遮蔽 involvedIds 中尚未認識的人物姓名，保留原檔但絕不曝光陌生人名
+                let sanitizedText = text;
+                if (knownSet) {
+                  for (const id of involvedIds) {
+                    if (knownSet.has(id)) continue;
+                    const unknownNpc = game.npcs.find((n) => n.id === id);
+                    if (unknownNpc && unknownNpc.name) {
+                      sanitizedText = sanitizedText.split(unknownNpc.name).join('某位陌生仙友');
+                    }
+                  }
+                }
                 const targets = involvedIds
                   .map((id) => game.npcs.find((n) => n.id === id))
                   .filter((n): n is NonNullable<typeof n> => Boolean(n) && (!knownSet || knownSet.has(n!.id)));
-                if (targets.length === 0) return text;
+                if (targets.length === 0) return sanitizedText;
 
-                const parts: Array<string | React.ReactNode> = [text];
+                const parts: Array<string | React.ReactNode> = [sanitizedText];
                 for (const npc of targets) {
                   for (let i = 0; i < parts.length; i++) {
                     const chunk = parts[i];

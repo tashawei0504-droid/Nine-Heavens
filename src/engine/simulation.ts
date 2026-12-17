@@ -525,8 +525,7 @@ export function advanceMonth(prev: GameState): GameState {
     }
   }
 
-  // 3. M27：月結社交八卦改走統一因果生成器（不抽矛盾 GOSSIP_SCENES、不揭露未認識人物）
-  emitCausalDailyGossip(next);
+  // 3. M27：月結僅保留專屬事件（渡劫／歸位／新星／俸祿），每日因果八卦統一由 advanceDays 逐日演算一次
 
   // 4. 偶爾有新仙君飛升 / 造訪（上限 18 人）
   if (next.npcs.length < 18 && Math.random() < 0.25) {
@@ -736,13 +735,6 @@ export function resumePendingAction(prev: GameState): {
 }
 
 /**
- * M22 & M27：每日依因果與連續性為已認識人物產生合理日常或八卦（語意與數值一致、7 日去重、不洩漏陌生人）
- */
-function tryEmitDailyGossipOrSlice(state: GameState): boolean {
-  return emitCausalDailyGossip(state).emitted;
-}
-
-/**
  * M21：單一「時間自動推進」引擎（上限預設 30 日，可配置）
  * 逐日演算直到首個可見事件發生即停：
  * 1. 玩家待決策重大事件（pendingEvent）
@@ -802,8 +794,7 @@ export function autoAdvanceUntilEvent(
       };
     }
 
-    // M22：每日依機率產生已知人物日常／八卦，並一併比對當日 advanceDays（含月結）新增之已知人物可見八卦
-    const emitted = tryEmitDailyGossipOrSlice(cur);
+    // M22 & M27：每日因果日常／八卦已由 advanceDays 共用逐日流程生成一次，外層僅比對當日新增之可見八卦／社交手札
     const knownSet = cur.knownLifeIds ? new Set(cur.knownLifeIds) : null;
     const hasNewVisibleGossip = cur.chronicle.some((entry) => {
       if (beforeChronicleIds.has(entry.id)) return false;
@@ -812,7 +803,7 @@ export function autoAdvanceUntilEvent(
       if (!entry.involvedIds || entry.involvedIds.length === 0) return true;
       return entry.involvedIds.some((id) => knownSet.has(id));
     });
-    if (emitted || hasNewVisibleGossip) {
+    if (hasNewVisibleGossip) {
       return {
         next: cur,
         daysAdvanced,

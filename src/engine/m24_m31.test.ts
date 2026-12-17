@@ -11,7 +11,7 @@ import {
   tryDutyEncounter,
 } from './m24_m31';
 import { SeededRng } from './rng';
-import { advanceMonth, createInitialGameState } from './simulation';
+import { advanceDays, advanceMonth, autoAdvanceUntilEvent, createInitialGameState } from './simulation';
 
 describe('M24–M31 核心規則與因果測試', () => {
   it('[M24] 公務動態相遇依固定 RNG 結識新人物並寫入手札，且不重複寫入', () => {
@@ -157,5 +157,23 @@ describe('M24–M31 核心規則與因果測試', () => {
     expect(getAvailableSpecialInteractions(state, tribNpc.id)).toEqual([]);
     const strollRes = executeSpecialInteraction(state, tribNpc.id, 'market_stroll');
     expect(strollRes.ok).toBe(false);
+  });
+
+  it('[CODEX-QA P1-R2] advanceDays(s,1) 與 autoAdvanceUntilEvent(s,1) 同條件產生相同手札總數（不重複抽日常）', () => {
+    const base = createInitialGameState('同日不重抽');
+    const origRandom = Math.random;
+    try {
+      let calls1 = 0;
+      Math.random = () => (calls1++ === 0 ? 0.8 : 0.1);
+      const resAdv = advanceDays(base, 1, { allowInterrupt: true });
+
+      let calls2 = 0;
+      Math.random = () => (calls2++ === 0 ? 0.8 : 0.1);
+      const resAuto = autoAdvanceUntilEvent(base, 1);
+
+      expect(resAuto.next.chronicle.length).toBe(resAdv.next.chronicle.length);
+    } finally {
+      Math.random = origRandom;
+    }
   });
 });
