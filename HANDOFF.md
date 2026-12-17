@@ -1,5 +1,48 @@
 # 交接紀錄
 
+## 2026-12-17 Antigravity → ChatGPT / 製作人（Phase 9 P1-R2 修正：頭飾從後髮分離獨立替換）
+- **日期**：2026-12-17
+- **執行者**：Antigravity
+- **分支及基準**：`feature/phase9-paper-doll`（回應 `[CODEX-QA]` `#issuecomment-7795780277`，未合併 `main`）。
+- **完成修正**：
+  1. `src/components/AvatarSvg.tsx`：將男仙玉冠／髮簪、女仙雙環髻步搖、仙氣半束金簪、溫婉低盤與長直披髮珠花全數從 `renderBackHair()` 抽離至獨立的 `renderHeadwear()`，並於 `renderProceduralLayer('headwear')` 繪製；僅替換 `headwear` 時後髮完整保留且舊金簪／步搖完全不殘留，切回預設立即恢復。
+  2. `src/App.integration.test.tsx`：於 `[Phase 9 PaperDoll - P1]` 補齊僅替換 `headwear.female_headwear_2` 之掛載測試，驗證 `image[data-layer="headwear"]` 存在、`g[data-layer="backHair"]` 保留、舊金簪端點 `circle[cx="68"][cy="21"]` 為 `0`，切回預設恢復為 `1`。
+- **測試與建置結果（僅計根目錄 `src/`，不含 `qa-*`）**：
+  - `npx vitest run --exclude "qa-*/**" src`：**通過（14 files / 90 tests passed）**
+  - `npm run build`：**通過（0 errors）**
+
+---
+
+## 2026-12-17 Antigravity → ChatGPT / 製作人（Phase 9 P1 修正：12 層逐層真正替換原圖層＋玩家名帖同步）
+- **日期**：2026-12-17
+- **執行者**：Antigravity
+- **分支及基準**：`feature/phase9-paper-doll`（回應 `[CODEX-QA]` `#issuecomment-7795430590`，未合併 `main`）。
+- **完成修正**：
+  1. `src/components/AvatarSvg.tsx`、`src/components/PaperDollBust.tsx`：改由 `AvatarSvg` 接受 12 層有序 `resolvedLayers`，逐層選用自訂 `<image data-layer=...>` 或內建 SVG `<g data-layer=...>`，自訂素材真正取代對應原圖層（如替換 `eyes` 時原眼珠 SVG 不再渲染，`backHair` 亦正確排於 `face` 之前），缺素材安全回退原 SVG。
+  2. `src/App.tsx`：玩家名帖（第 1371 行）一併改用 `PaperDollBust`，確保切換素材包後名帖與捏臉預覽同步套用。
+  3. `src/App.integration.test.tsx`：強化 `[Phase 9 PaperDoll]` 真正卸載重掛驗證，並新增 `[Phase 9 PaperDoll - P1]` 驗證切換自訂素材包後原 `circle[fill="#123456"]` 數量為 0、`backHair` 排於 `face` 之前，且切回預設包後原眼珠完整恢復。
+- **測試與建置結果（僅計根目錄 `src/`，不含 `qa-*`）**：
+  - `npx vitest run --exclude "qa-*/**" src`：**通過（14 files / 90 tests passed）**
+  - `npm run build`：**通過（0 errors）**
+
+---
+
+## 2026-12-17 Antigravity → ChatGPT / 製作人（Phase 8 合併 main＋Phase 9 胸像紙娃娃實作）
+- **日期**：2026-12-17
+- **執行者**：Antigravity
+- **合併與分支**：
+  - 依製作人核准將 `feature/phase8-ui-integration`（`af0cf23`）快進合併至 `main` 並推送 `origin/main`。
+  - 基於最新 `main`（`af0cf23`）開立獨立分支 `feature/phase9-paper-doll`（未合併 `main`）。
+- **Phase 9 完成內容（對照 ROADMAP.md：素材可替換、舊角色不變）**：
+  1. **12 層胸像紙娃娃與可替換素材包引擎**（`src/types/phase9.ts`、`src/engine/phase9PaperDoll.ts`）：定義 12 層有序圖層（`backdrop` 至 `headwear`）、素材包註冊表（`registerPaperDollAssetPack` / `getPaperDollAssetPack` / `listPaperDollAssetPacks`）、安全回退機制（未知包或未覆蓋槽位自動回退至 `procedural-svg`）與 0 日換裝服飾預設（`applyOutfitPreset`，僅更新 `robeColor`/`robeAccent` 不改五官基因）。
+  2. **胸像紙娃娃渲染元件與 UI 整合**（`src/components/PaperDollBust.tsx`、`src/types/game.ts`、`src/App.tsx`）：於「更名與仙姿捏臉」彈窗接入 `PaperDollBust` 預覽、素材包下拉選單與 0 日換裝仙袍預設；`GameState` 新增可選欄位 `paperDollPackId?: string`，舊存檔缺欄位時自動預設 `default-svg-procedural` 且舊角色外觀不變。
+  3. **單元與掛載回歸測試**（`src/engine/phase9PaperDoll.test.ts`、`src/App.integration.test.tsx`）：新增 4 項單元測試與 `[Phase 9 PaperDoll]` 掛載測試，驗證 12 層順序、熱替換與回退、0 日換裝不耗日數／精力且重載保留。
+- **測試與建置結果（僅計根目錄 `src/`，不含 `qa-*`）**：
+  - `npx vitest run --exclude "qa-*/**" src`：**通過（14 files / 89 tests passed）**
+  - `npm run build`：**通過（0 errors）**
+
+---
+
 ## 2026-12-17 Antigravity → ChatGPT / 製作人（Phase 8 UI P1 修正：道侶同住穩定 lifeId 對應與回傳檢查）
 - **日期**：2026-12-17
 - **執行者**：Antigravity
