@@ -1172,6 +1172,7 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     state.gifts = {};
     state.spiritStones = 200;
     const targetNpc = state.npcs[0];
+    targetNpc.immortalStatus = '在位仙官';
     state.player.relations[targetNpc.id] = {
       targetId: targetNpc.id,
       affection: 100,
@@ -1302,6 +1303,7 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     state.onboardingDone = true;
     const targetNpc = state.npcs[0];
     targetNpc.immortalStatus = '在位仙官';
+    targetNpc.immortalStatus = '在位仙官';
     // 雙向好感 100、尚未結侶
     state.player.relations[targetNpc.id] = {
       targetId: targetNpc.id,
@@ -1421,5 +1423,68 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     expect(confessBtn).toBeDefined();
     expect(confessBtn?.disabled).toBe(true);
     expect(confessBtn?.textContent).not.toContain('-1 精力');
+  });
+
+  it('[CODEX-QA P1-R3] 合併情報（worldV2.intels）遮蔽未識參與者姓名且不揭露關係真值，只看收藏亦適用', async () => {
+    const state = createInitialGameState('情報遮蔽驗證');
+    state.onboardingDone = true;
+    const knownNpc = state.npcs[0];
+    const unknownLifeId = 'life_unknown_b';
+    state.knownLifeIds = [knownNpc.id];
+    if (state.worldV2) {
+      const templateLife = Object.values(state.worldV2.registry.lives)[0];
+      state.worldV2.registry.lives[unknownLifeId] = {
+        ...templateLife,
+        lifeId: unknownLifeId,
+        soulId: 'soul_unknown_b',
+        name: '未識乙（凡世）',
+      };
+      state.worldV2.events.push({
+        id: 'evt_r3_mixed',
+        month: 2,
+        templateId: 'evt_social_bond',
+        parties: [knownNpc.id, unknownLifeId],
+        severity: '日常',
+        visibility: '公開',
+        outcome: '結交同道',
+        summary: `${knownNpc.name}與未識乙（凡世）飲茶。`,
+      });
+      state.worldV2.intels.push({
+        id: 'intel_r3_mixed',
+        month: 2,
+        eventRef: 'evt_r3_mixed',
+        channel: '仙友閒談',
+        credibility: '已證實',
+        heat: 30,
+        scope: '公開',
+        knownBy: [knownNpc.id],
+        summary: `${knownNpc.name}與未識乙（凡世）近來往來密切，已成好友。`,
+      });
+      state.watchlist = {
+        lifeIds: [],
+        pairKeys: [],
+        trackedEventIds: [],
+        favoriteIntelIds: ['intel_r3_mixed'],
+      };
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(createSaveEnvelope(state, null)));
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    // 一般顯示不曝光未識人物姓名與「已成好友」
+    expect(container.textContent).not.toContain('未識乙（凡世）');
+    expect(container.textContent).not.toContain('已成好友');
+    expect(container.textContent).toContain('某位陌生仙友');
+
+    // 點擊「只看收藏」後同樣遮蔽
+    const favFilterBtn = findButtonByText(container, '只看收藏');
+    expect(favFilterBtn).toBeDefined();
+    await act(async () => {
+      favFilterBtn!.click();
+    });
+    expect(container.textContent).not.toContain('未識乙（凡世）');
+    expect(container.textContent).toContain('某位陌生仙友');
   });
 });

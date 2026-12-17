@@ -360,7 +360,7 @@ export function stepCelestialMonth(world: Phase2World): Phase2World {
           heat: 25,
           scope: '地區',
           knownBy: [actorId, targetId],
-          summary: `${actor.name}與${target.name}近來往來密切，已成好友。`,
+          summary: `${actor.name}與${target.name}近來常被目擊同席飲茶，相談甚歡。`,
         }
       );
     }

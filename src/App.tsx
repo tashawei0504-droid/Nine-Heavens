@@ -2215,16 +2215,43 @@ export default function App() {
           <div className="chronicle-list">
             {(() => {
               const knownSet = game.knownLifeIds ? new Set(game.knownLifeIds) : null;
+              const resolveEntityName = (id: string): string | null => {
+                const npc = game.npcs.find((n) => n.id === id);
+                if (npc?.name) return npc.name;
+                const life = activeWorldV2.registry.lives[id];
+                if (life?.name) return life.name;
+                return null;
+              };
+              const getIntelPartyIds = (intel: (typeof activeWorldV2.intels)[number]): string[] => {
+                const ev = intel.eventRef
+                  ? activeWorldV2.events.find((e) => e.id === intel.eventRef)
+                  : undefined;
+                const merged = new Set<string>();
+                if (ev?.parties) {
+                  for (const id of ev.parties) merged.add(id);
+                }
+                for (const id of intel.knownBy) merged.add(id);
+                return Array.from(merged);
+              };
+              const canSafelyDisplayParties = (partyIds?: string[]): boolean => {
+                if (!knownSet || !partyIds || partyIds.length === 0) return true;
+                for (const id of partyIds) {
+                  if (knownSet.has(id) || id === 'life_player' || id === game.player.id) continue;
+                  // 未知參與者若無法查得姓名則無法可靠遮蔽，隱藏該則以防洩漏
+                  if (!resolveEntityName(id)) return false;
+                }
+                return true;
+              };
               const renderClickableText = (text: string, involvedIds?: string[]) => {
-                if (!involvedIds || involvedIds.length === 0) return text;
-                // M27 P1：顯示前先遮蔽 involvedIds 中尚未認識的人物姓名，保留原檔但絕不曝光陌生人名
-                let sanitizedText = text;
+                // M27 P1：顯示層避免直接揭露關係真值結論，並先遮蔽 involvedIds 中未識人物姓名（保留原檔不改動）
+                let sanitizedText = text.split('，已成好友。').join('，相談甚歡。');
+                if (!involvedIds || involvedIds.length === 0) return sanitizedText;
                 if (knownSet) {
                   for (const id of involvedIds) {
-                    if (knownSet.has(id)) continue;
-                    const unknownNpc = game.npcs.find((n) => n.id === id);
-                    if (unknownNpc && unknownNpc.name) {
-                      sanitizedText = sanitizedText.split(unknownNpc.name).join('某位陌生仙友');
+                    if (knownSet.has(id) || id === 'life_player' || id === game.player.id) continue;
+                    const unknownName = resolveEntityName(id);
+                    if (unknownName) {
+                      sanitizedText = sanitizedText.split(unknownName).join('某位陌生仙友');
                     }
                   }
                 }
@@ -2310,7 +2337,8 @@ export default function App() {
                       onlyWatched: journalOnlyWatched,
                     }).filter(
                       (intel) =>
-                        !filteredLogs.some((entry) => entry.content.includes(intel.summary))
+                        !filteredLogs.some((entry) => entry.content.includes(intel.summary)) &&
+                        canSafelyDisplayParties(getIntelPartyIds(intel))
                     )
                   : [];
 
@@ -2358,7 +2386,9 @@ export default function App() {
                             </button>
                           </div>
                         </div>
-                        <div style={{ marginTop: 3 }}>{intel.summary}</div>
+                        <div style={{ marginTop: 3 }}>
+                          {renderClickableText(intel.summary, getIntelPartyIds(intel))}
+                        </div>
                       </div>
                     );
                   })}
