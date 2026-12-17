@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { AvatarSvg } from './components/AvatarSvg';
-import { Phase3GossipPanel } from './components/Phase3GossipPanel';
 import { Phase4OfficePanel } from './components/Phase4OfficePanel';
 import { COSMETIC_ITEMS, GIFT_ITEMS, HERBS, LOCATIONS, PILL_RECIPES } from './data/worldData';
 import { generateAvatar, randInt } from './engine/generator';
@@ -10,6 +9,8 @@ import { createPhase2World } from './engine/phase2Engine';
 import {
   createDefaultViewer,
   createEmptyWatchlist,
+  queryVisibleIntels,
+  toggleFavoriteIntel,
   toggleWatchLife,
   Watchlist,
 } from './engine/phase3Gossip';
@@ -31,6 +32,12 @@ import {
   resolveOrRegisterNpcLifeId,
   respondToLetter,
 } from './engine/phase8Social';
+import {
+  canConfessToNpc,
+  executeSpecialInteraction,
+  getAvailableSpecialInteractions,
+  tryDutyEncounter,
+} from './engine/m24_m31';
 import {
   canAutoUploadToCloud,
   CORRUPTED_BACKUP_KEY,
@@ -76,7 +83,7 @@ export default function App() {
     return createInitialGameState();
   });
 
-  const [activeTab, setActiveTab] = useState<'gossip' | 'roster' | 'offices' | 'explore' | 'residence' | 'bag' | 'market' | 'settings'>('gossip');
+  const [activeTab, setActiveTab] = useState<'offices' | 'explore' | 'residence' | 'bag' | 'market' | 'settings'>('explore');
   const [bagCategory, setBagCategory] = useState<'herbs' | 'pills' | 'clothes' | 'gifts'>('gifts');
   const [marketCategory, setMarketCategory] = useState<'herbs' | 'pills' | 'clothes' | 'gifts'>('gifts');
   const [autoAdvanceNotice, setAutoAdvanceNotice] = useState<string>('');
@@ -697,6 +704,7 @@ export default function App() {
         `${res.departmentName}公務`,
         `你完成【${res.departmentName}】例行公務（耗時 3 日），政績 +6、功德 +5、${res.expertiseGained}專精 +3。`
       );
+      tryDutyEncounter(adv.next, career.departmentId);
       return adv.next;
     });
   };
@@ -764,7 +772,7 @@ export default function App() {
       next.onboardingDone = true;
       return next;
     });
-    setActiveTab('gossip');
+    setActiveTab('explore');
   };
 
   const handleRerollPlayerAvatar = () => {
@@ -834,7 +842,50 @@ export default function App() {
     pillId?: string
   ) => {
     if (!selectedNpc) return;
-    // M20：日常交流（閒聊／贈丹／結侶）為 0 日消耗 1 精力（立即見效）；月下論道消耗 2 精力並推進 1 日（淨 -1）
+
+    // M30：結為道侶改為 0 精力、0 日，與引擎共用資格判定，資格不足不得扣資源或降好感
+    if (action === 'confess') {
+      const eligibility = canConfessToNpc(game, selectedNpc.id);
+      if (!eligibility.ok) {
+        alert(eligibility.reason);
+        return;
+      }
+      const dialogue = await generateNpcDialogue(
+        {
+          player: game.player,
+          npc: selectedNpc,
+          allNpcs: game.npcs,
+          action: 'confess',
+        },
+        game.aiSettings
+      );
+      setLastDialogue(`${selectedNpc.name}：${dialogue}`);
+      setGame((prev) => {
+        const recheck = canConfessToNpc(prev, selectedNpc.id);
+        if (!recheck.ok) return prev;
+        const next = cloneState(prev);
+        const npc = next.npcs.find((n) => n.id === selectedNpc.id);
+        if (!npc) return prev;
+        const rel = next.player.relations[npc.id];
+        const rev = npc.relations[next.player.id];
+        if (!rel || !rev) return prev;
+        rel.label = '道侶';
+        rev.label = '道侶';
+        rel.affection = Math.min(100, rel.affection + 15);
+        rev.affection = rel.affection;
+        addChronicle(
+          next,
+          '社交',
+          `與${npc.name}結為道侶`,
+          `${dialogue}（已結為道侶，0 日 0 精力）`,
+          [npc.id]
+        );
+        return next;
+      });
+      return;
+    }
+
+    // M20：日常交流（閒聊／贈丹）為 0 日消耗 1 精力（立即見效）；月下論道消耗 2 精力並推進 1 日（淨 -1）
     const energyCost = action === 'dual_cultivate' ? 2 : 1;
     const dayCost = action === 'dual_cultivate' ? 1 : 0;
     const energyCheck = consumeSocialEnergy(game, energyCost);
@@ -888,16 +939,6 @@ export default function App() {
         const expGain = randInt(16, 26);
         next.player.realm.exp += expGain;
         title = `與${npc.name}月下論道`;
-      } else if (action === 'confess') {
-        if (rel.affection >= 70) {
-          rel.label = '道侶';
-          rev.label = '道侶';
-          affDelta = 15;
-          title = `與${npc.name}結為道侶`;
-        } else {
-          affDelta = -5;
-          title = `向${npc.name}傾訴心意`;
-        }
       }
 
       rel.affection = Math.max(-100, Math.min(100, rel.affection + affDelta));
@@ -1502,12 +1543,6 @@ export default function App() {
 
           <div className="tabs" style={{ flexWrap: 'wrap' }}>
             <button
-              className={`tab-btn ${activeTab === 'gossip' ? 'active' : ''}`}
-              onClick={() => setActiveTab('gossip')}
-            >
-              三界動態
-            </button>
-            <button
               className={`tab-btn ${activeTab === 'offices' ? 'active' : ''}`}
               onClick={() => setActiveTab('offices')}
             >
@@ -1544,17 +1579,6 @@ export default function App() {
               設定
             </button>
           </div>
-
-          {activeTab === 'gossip' && (
-            <Phase3GossipPanel
-              world={activeWorldV2}
-              watchlist={activeWatchlist}
-              viewer={activeViewer}
-              knownLifeIds={game.knownLifeIds}
-              onChangeWatchlist={handleChangeWatchlist}
-              mode="gossip"
-            />
-          )}
 
           {activeTab === 'offices' && (
             <Phase4OfficePanel
@@ -2144,10 +2168,15 @@ export default function App() {
           )}
         </section>
 
-        {/* 右欄：司命簿手札流 */}
+        {/* 右欄：吃瓜手札（M25 合併三界動態＋M26 簡化標題＋M28 人名可點擊） */}
         <section className="panel">
           <h2 className="panel-title">
-            <span>《司命簿》吃瓜手札</span>
+            <span>
+              吃瓜手札
+              <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--ink-muted)', marginLeft: 8 }}>
+                天界第 {activeWorldV2.celestialMonth} 月
+              </span>
+            </span>
             <select
               value={logFilter}
               onChange={(e) => setLogFilter(e.target.value as '全部' | ChronicleCategory)}
@@ -2164,15 +2193,107 @@ export default function App() {
           </h2>
 
           <div className="chronicle-list">
-            {filteredLogs.map((entry) => (
-              <div key={entry.id} className={`chronicle-item cat-${entry.category}`}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--ink-muted)' }}>
-                  <span>【{entry.category}】{entry.title}</span>
-                  <span>天元 {entry.year} 年 {entry.month} 月</span>
-                </div>
-                <div style={{ marginTop: 3 }}>{entry.content}</div>
-              </div>
-            ))}
+            {(() => {
+              const knownSet = game.knownLifeIds ? new Set(game.knownLifeIds) : null;
+              const renderClickableText = (text: string, involvedIds?: string[]) => {
+                if (!involvedIds || involvedIds.length === 0) return text;
+                const targets = involvedIds
+                  .map((id) => game.npcs.find((n) => n.id === id))
+                  .filter((n): n is NonNullable<typeof n> => Boolean(n) && (!knownSet || knownSet.has(n!.id)));
+                if (targets.length === 0) return text;
+
+                const parts: Array<string | React.ReactNode> = [text];
+                for (const npc of targets) {
+                  for (let i = 0; i < parts.length; i++) {
+                    const chunk = parts[i];
+                    if (typeof chunk !== 'string') continue;
+                    const idx = chunk.indexOf(npc.name);
+                    if (idx === -1) continue;
+                    const before = chunk.slice(0, idx);
+                    const after = chunk.slice(idx + npc.name.length);
+                    parts.splice(
+                      i,
+                      1,
+                      ...(before ? [before] : []),
+                      <button
+                        key={`${npc.id}_${i}_${idx}`}
+                        type="button"
+                        data-npc-link={npc.id}
+                        style={{
+                          display: 'inline',
+                          padding: '0 2px',
+                          margin: 0,
+                          border: 'none',
+                          background: 'transparent',
+                          color: 'var(--vermilion)',
+                          textDecoration: 'underline',
+                          cursor: 'pointer',
+                          fontWeight: 700,
+                          fontSize: 'inherit',
+                        }}
+                        onClick={() => {
+                          setSelectedNpcId(npc.id);
+                          setShowNpcHistory(false);
+                          setShowNpcDetailModal(true);
+                        }}
+                      >
+                        {npc.name}
+                      </button>,
+                      ...(after ? [after] : [])
+                    );
+                    break;
+                  }
+                }
+                return parts;
+              };
+
+              const visibleIntels =
+                logFilter === '全部' || logFilter === '八卦'
+                  ? queryVisibleIntels(activeWorldV2, activeViewer, activeWatchlist, {
+                      knownLifeIds: game.knownLifeIds,
+                    }).filter(
+                      (intel) =>
+                        !filteredLogs.some((entry) => entry.content.includes(intel.summary))
+                    )
+                  : [];
+
+              return (
+                <>
+                  {filteredLogs.map((entry) => (
+                    <div key={entry.id} className={`chronicle-item cat-${entry.category}`}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--ink-muted)' }}>
+                        <span>【{entry.category}】{renderClickableText(entry.title, entry.involvedIds)}</span>
+                        <span>天元 {entry.year} 年 {entry.month} 月 {entry.day ?? 1} 日</span>
+                      </div>
+                      <div style={{ marginTop: 3 }}>{renderClickableText(entry.content, entry.involvedIds)}</div>
+                    </div>
+                  ))}
+                  {visibleIntels.slice(0, 12).map((intel) => {
+                    const isFav = activeWatchlist.favoriteIntelIds.includes(intel.id);
+                    return (
+                      <div key={`intel_${intel.id}`} className="chronicle-item cat-八卦">
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: 'var(--ink-muted)' }}>
+                          <span>【{intel.channel}・{intel.credibility}】</span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <span>天界第 {intel.month} 月</span>
+                            <button
+                              type="button"
+                              style={{ fontSize: 11, padding: '1px 6px' }}
+                              onClick={() =>
+                                handleChangeWatchlist(toggleFavoriteIntel(activeWatchlist, intel.id))
+                              }
+                            >
+                              {isFav ? '★ 已收藏' : '☆ 收藏'}
+                            </button>
+                          </div>
+                        </div>
+                        <div style={{ marginTop: 3 }}>{intel.summary}</div>
+                      </div>
+                    );
+                  })}
+                </>
+              );
+            })()}
           </div>
         </section>
       </main>
@@ -2386,10 +2507,46 @@ export default function App() {
               >
                 贈送珍寶（-1 精力）
               </button>
-              <button className="btn-primary" onClick={() => handleNpcInteract('confess')}>
-                結為道侶（-1 精力）
-              </button>
+              {(() => {
+                const confessCheck = canConfessToNpc(game, selectedNpc.id);
+                return (
+                  <button
+                    className="btn-primary"
+                    disabled={!confessCheck.ok}
+                    title={confessCheck.ok ? '0 日 0 精力結為道侶' : confessCheck.reason}
+                    onClick={() => handleNpcInteract('confess')}
+                  >
+                    結為道侶
+                  </button>
+                );
+              })()}
             </div>
+            {/* M31：依好感／關係開放差異互動 */}
+            {(() => {
+              const specials = getAvailableSpecialInteractions(game, selectedNpc.id);
+              if (specials.length === 0) return null;
+              return (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                  {specials.map((sp) => (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      onClick={() => {
+                        const res = executeSpecialInteraction(game, selectedNpc.id, sp.id);
+                        if (!res.ok) {
+                          alert(res.error);
+                          return;
+                        }
+                        setLastDialogue(res.summary);
+                        setGame(res.next);
+                      }}
+                    >
+                      {sp.label}（-{sp.energyCost} 精力・{sp.dayCost} 日）
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
             {lastDialogue && <div className="dialogue-box" style={{ marginTop: 10 }}>{lastDialogue}</div>}
             <div style={{ marginTop: 12, fontSize: 12 }}>
               <button

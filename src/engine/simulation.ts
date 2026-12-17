@@ -30,6 +30,10 @@ import {
   stepPhase8SocialMonth,
 } from './phase8Social';
 import {
+  emitCausalDailyGossip,
+  tryDutyEncounter,
+} from './m24_m31';
+import {
   Character,
   ChronicleCategory,
   ChronicleEntry,
@@ -781,7 +785,7 @@ export function resumePendingAction(prev: GameState): {
       `你續行【${action.label}】${completedDays} 日，修為精進 +${gain}。`
     );
   }
-  // CODEX-QA 公務 P1：公務僅在完整做滿剩餘天數（未再中斷）時才結算一次政績／功德／專精
+  // CODEX-QA 公務 P1：公務僅在完整做滿剩餘天數（未再中斷）時才結算一次政績／功德／專精＋M24 動態相遇
   if (action.type === 'duty' && !adv.interrupted && adv.next.officeSystem) {
     const dutyRes = completeRoutineDuty(adv.next.officeSystem, 'life_player');
     if (dutyRes.ok) {
@@ -792,36 +796,20 @@ export function resumePendingAction(prev: GameState): {
         `${dutyRes.departmentName}公務`,
         `你續行完成【${dutyRes.departmentName}】例行公務（共 3 日），政績 +6、功德 +5、${dutyRes.expertiseGained}專精 +3。`
       );
+      const playerCareer = adv.next.officeSystem.careers['life_player'];
+      if (playerCareer?.departmentId) {
+        tryDutyEncounter(adv.next, playerCareer.departmentId);
+      }
     }
   }
   return { next: adv.next, resumedDays: completedDays, interrupted: adv.interrupted };
 }
 
 /**
- * M22：每日依機率為已認識人物產生一則合理日常或八卦（不保證每日硬湊、不洩漏隱藏真相）
+ * M22 & M27：每日依因果與連續性為已認識人物產生合理日常或八卦（語意與數值一致、7 日去重、不洩漏陌生人）
  */
 function tryEmitDailyGossipOrSlice(state: GameState): boolean {
-  const knownSet = state.knownLifeIds ? new Set(state.knownLifeIds) : null;
-  const knownNpcs = knownSet ? state.npcs.filter((n) => knownSet.has(n.id)) : state.npcs;
-  if (knownNpcs.length === 0) return false;
-  if (Math.random() >= 0.22) return false;
-
-  const a = pick(knownNpcs);
-  const others = knownNpcs.filter((n) => n.id !== a.id);
-  if (others.length > 0 && Math.random() < 0.65) {
-    const b = pick(others);
-    const scene = pick(GOSSIP_SCENES)(a, b);
-    addChronicle(state, '八卦', `三界見聞：${a.name}與${b.name}`, scene, [a.id, b.id]);
-    return true;
-  }
-
-  const dailyLines = [
-    `【日常見聞】${a.sect}的【${a.name}】今日在雲海亭獨自品茗悟道，神色淡然，引得幾位路過仙友駐足寒暄。`,
-    `【司命手記】聽聞【${a.name}】近日忙於${a.sect}事務，托靈鶴捎來一盞清茶向你致意。`,
-    `【坊間傳聞】【${a.name}】在九重天坊市相中一枚古玉，與掌櫃討價還價半晌，趣聞傳遍半座仙街。`,
-  ];
-  addChronicle(state, '八卦', `三界日常：${a.name}`, pick(dailyLines), [a.id]);
-  return true;
+  return emitCausalDailyGossip(state).emitted;
 }
 
 /**

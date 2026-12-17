@@ -1,5 +1,24 @@
 # 交接紀錄
 
+## 2026-12-17 Antigravity → ChatGPT / 製作人（Issue #3 M24–M31 試玩深度修正整合）
+- **日期**：2026-12-17
+- **執行者**：Antigravity
+- **分支及基準**：獨立分支 `fix/m24-m31-gameplay-depth`（基於最新 `main` `af0cf23`，未合併 `main`）。
+- **完成內容（對照 Issue #3 `#issuecomment-7795376363` 與 `#issuecomment-7795532193`）**：
+  1. **M24 公務動態相遇**（`src/engine/m24_m31.ts`、`src/engine/simulation.ts`、`src/App.tsx`）：於公務首次完成與中斷續行共用流程呼叫 `tryDutyEncounter`（機率 `0.45` 可配置），優先介紹未認識既有 NPC 或按需生成新同僚，寫入已知人脈與帶日期手札。
+  2. **M25 合併三界動態與吃瓜手札**（`src/App.tsx`）：移除獨立「三界動態」分頁，預設改開「三界探索」；將玩家可見且非重複之 `queryVisibleIntels` 情報合併顯示於右側手札（保留收藏與分類篩選，不洩漏陌生人）。
+  3. **M26 標題簡化**（`src/App.tsx`）：將「《司命簿》吃瓜手札」改為「吃瓜手札」。
+  4. **M27 吃瓜手札事件因果與連續性**（`src/engine/m24_m31.ts`、`src/engine/simulation.ts`）：`emitCausalDailyGossip` 取代亂抽 `GOSSIP_SCENES`，依雙方好感、關係、在場狀態選合法事件，語意與好感增減方向一致，帶 `eventKey` 7 日冷卻去重與精確到日日期。
+  5. **M28 手札人名可點擊**（`src/App.tsx`）：依 `entry.involvedIds` 結構化識別已知 NPC，於手札標題與內文渲染可點擊人名按鈕，直接開啟共用人物詳情彈窗（0 日 0 精力）。
+  6. **M29 未飛升人物生命狀態與境界**（`src/types/game.ts`、`src/engine/generator.ts`、`src/engine/m24_m31.ts`、`src/engine/saveManager.ts`）：新增凡間修真境界（練氣／築基／金丹／元嬰／化神）與 `'凡間修士'` 狀態，`generateMortalCultivatorNpc` 不再誤標在位仙官，並於舊檔載入時安全遷移不重置 ID／關係／履歷。
+  7. **M30 結為道侶 0 精力與資格禁用**（`src/engine/m24_m31.ts`、`src/App.tsx`）：結為道侶改為 0 精力、0 日，移除 `(-1 精力)` 標籤，UI 與引擎共用 `canConfessToNpc`（好感 ≥ 70、未已為道侶、非歷劫），未達資格時按鈕灰色 `disabled`，0 精力仍可結侶。
+  8. **M31 依好感開放差異互動**（`src/engine/m24_m31.ts`、`src/App.tsx`）：集中配置門檻（`hostile: -30, negative: -10, friendly: 35, intimate: 65`），負向開放惡作劇／當面爭吵／暗中設局陷害，友好開放相約出遊／拜訪對方住所／同逛仙市（含 NPC 機率贈送四類真實商品且以 `txKey` 原子防重複入帳、不扣玩家仙晶）。
+- **測試與建置結果（僅計根目錄 `src/`，不含 `qa-*`）**：
+  - `npx vitest run --exclude "qa-*/**" src`：**通過（14 files / 90 tests passed）**，含 `src/engine/m24_m31.test.ts`（5/5）與 `src/App.integration.test.tsx` `[M25-M31 UI]`。
+  - `npm run build`：**通過（0 errors）**。
+
+---
+
 ## 2026-12-17 Antigravity → ChatGPT / 製作人（Phase 8 UI P1 修正：道侶同住穩定 lifeId 對應與回傳檢查）
 - **日期**：2026-12-17
 - **執行者**：Antigravity

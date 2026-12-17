@@ -17,6 +17,7 @@ import { createPhase5RomanceSystem, seedInitialRedThreads } from './phase5Romanc
 import { createPhase6TribulationSystem, seedInitialTribulations } from './phase6Tribulation';
 import { createPhase7GovernanceSystem } from './phase7Governance';
 import { createPhase8SocialSystem, seedInitialLetters } from './phase8Social';
+import { migrateUnascendedMortalNpcs } from './m24_m31';
 
 export const STORAGE_KEY = 'jiuchongtian_simingbu_save_v2';
 export const CORRUPTED_BACKUP_KEY = 'jiuchongtian_simingbu_corrupted_backup';
@@ -214,7 +215,7 @@ export function sanitizeGameState(state: GameState): GameState {
         ])
       );
 
-  return {
+  const normalized: GameState = {
     ...state,
     day,
     socialEnergy,
@@ -250,6 +251,9 @@ export function sanitizeGameState(state: GameState): GameState {
       model: '',
     },
   };
+  // M29：安全修正舊檔中誤標為在位仙官之未飛升凡間修士（不重置 ID、關係與履歷）
+  migrateUnascendedMortalNpcs(normalized);
+  return normalized;
 }
 
 /**
