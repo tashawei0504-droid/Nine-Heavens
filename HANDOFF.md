@@ -1,5 +1,18 @@
 # 交接紀錄
 
+## 2026-12-17 Antigravity → ChatGPT / 製作人（Phase 9 P1-R2 修正：頭飾從後髮分離獨立替換）
+- **日期**：2026-12-17
+- **執行者**：Antigravity
+- **分支及基準**：`feature/phase9-paper-doll`（回應 `[CODEX-QA]` `#issuecomment-7795780277`，未合併 `main`）。
+- **完成修正**：
+  1. `src/components/AvatarSvg.tsx`：將男仙玉冠／髮簪、女仙雙環髻步搖、仙氣半束金簪、溫婉低盤與長直披髮珠花全數從 `renderBackHair()` 抽離至獨立的 `renderHeadwear()`，並於 `renderProceduralLayer('headwear')` 繪製；僅替換 `headwear` 時後髮完整保留且舊金簪／步搖完全不殘留，切回預設立即恢復。
+  2. `src/App.integration.test.tsx`：於 `[Phase 9 PaperDoll - P1]` 補齊僅替換 `headwear.female_headwear_2` 之掛載測試，驗證 `image[data-layer="headwear"]` 存在、`g[data-layer="backHair"]` 保留、舊金簪端點 `circle[cx="68"][cy="21"]` 為 `0`，切回預設恢復為 `1`。
+- **測試與建置結果（僅計根目錄 `src/`，不含 `qa-*`）**：
+  - `npx vitest run --exclude "qa-*/**" src`：**通過（14 files / 90 tests passed）**
+  - `npm run build`：**通過（0 errors）**
+
+---
+
 ## 2026-12-17 Antigravity → ChatGPT / 製作人（Phase 9 P1 修正：12 層逐層真正替換原圖層＋玩家名帖同步）
 - **日期**：2026-12-17
 - **執行者**：Antigravity

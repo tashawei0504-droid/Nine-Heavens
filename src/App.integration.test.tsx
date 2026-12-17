@@ -1505,6 +1505,65 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
         expect(bust.querySelectorAll('image[data-layer="eyes"]').length).toBe(0);
         expect(bust.querySelectorAll('circle[fill="#123456"]').length).toBe(2);
       }
+
+      // P1-R2：僅替換 headwear.female_headwear_2 時，保留後髮、移除舊金簪端點 circle[cx="68"][cy="21"]，切回預設恢復
+      const headwearPackId = 'qa-headwear-only-pack';
+      registerPaperDollAssetPack({
+        packId: headwearPackId,
+        name: 'QA 獨立頭飾測試包',
+        version: '1.0.0',
+        layers: {
+          headwear: {
+            female_headwear_2: {
+              slotId: 'female_headwear_2',
+              label: '自訂玉簪',
+              assetUrl: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg"/>',
+            },
+          },
+        },
+      });
+      try {
+        // 先確認預設狀態有舊金簪端點
+        const bustBeforeHw = container.querySelector('[data-testid="paper-doll-bust"]');
+        expect(bustBeforeHw?.querySelectorAll('circle[cx="68"][cy="21"]').length).toBe(1);
+
+        // 重開彈窗以載入新註冊素材包選項並切換
+        await act(async () => {
+          root.unmount();
+        });
+        root = createRoot(container);
+        await act(async () => {
+          root.render(<App />);
+        });
+        const customizeBtn2 = findButtonByText(container, '更名 / 捏臉');
+        await act(async () => {
+          customizeBtn2!.click();
+        });
+        const packSelect2 = container.querySelector('select[aria-label="選擇紙娃娃素材包"]') as HTMLSelectElement;
+        await act(async () => {
+          packSelect2.value = headwearPackId;
+          packSelect2.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        const bustsWithHw = Array.from(container.querySelectorAll('[data-testid="paper-doll-bust"]'));
+        for (const bust of bustsWithHw) {
+          expect(bust.querySelectorAll('image[data-layer="headwear"]').length).toBe(1);
+          expect(bust.querySelectorAll('g[data-layer="backHair"]').length).toBe(1);
+          expect(bust.querySelectorAll('circle[cx="68"][cy="21"]').length).toBe(0);
+        }
+
+        // 切回預設，舊金簪端點恢復為 1
+        await act(async () => {
+          packSelect2.value = 'default-svg-procedural';
+          packSelect2.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        const bustsRevertHw = Array.from(container.querySelectorAll('[data-testid="paper-doll-bust"]'));
+        for (const bust of bustsRevertHw) {
+          expect(bust.querySelectorAll('image[data-layer="headwear"]').length).toBe(0);
+          expect(bust.querySelectorAll('circle[cx="68"][cy="21"]').length).toBe(1);
+        }
+      } finally {
+        unregisterPaperDollAssetPack(headwearPackId);
+      }
     } finally {
       unregisterPaperDollAssetPack(customPackId);
     }

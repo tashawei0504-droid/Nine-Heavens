@@ -72,17 +72,12 @@ export const AvatarSvg: React.FC<AvatarSvgProps> = ({
     }
   };
 
-  // 後髮層 + 頭飾（男仙玉冠、女仙步搖髮簪）
+  // 後髮層（純粹後髮與髮髻，不含頭飾）
   const renderBackHair = () => {
     if (isMale) {
       return (
         <g>
-          {/* 束冠 */}
           <rect x="40" y="9" width="20" height="12" rx="4" fill={hairColor} />
-          <rect x="39" y="15" width="22" height="5" rx="2" fill={robeAccent} />
-          <circle cx="50" cy="17.5" r="2.2" fill="#a63434" />
-          {/* 髮簪橫插 */}
-          <line x1="33" y1="17" x2="67" y2="17" stroke="#d4af37" strokeWidth="1.8" strokeLinecap="round" />
           {hairStyle === 3 ? (
             <path d="M 26 46 Q 26 22 50 20 Q 74 22 74 46 L 73 78 L 27 78 Z" fill={hairColor} />
           ) : (
@@ -92,46 +87,73 @@ export const AvatarSvg: React.FC<AvatarSvgProps> = ({
       );
     }
 
-    // 女仙髮型與步搖
     switch (hairStyle) {
-      case 1: // 雙環髻 + 步搖
+      case 1: // 雙環髻後髮
         return (
           <g>
             <circle cx="24" cy="26" r="10.5" fill={hairColor} />
             <circle cx="76" cy="26" r="10.5" fill={hairColor} />
-            <circle cx="24" cy="26" r="3" fill={robeAccent} />
-            <circle cx="76" cy="26" r="3" fill={robeAccent} />
-            <line x1="20" y1="36" x2="20" y2="48" stroke="#d4af37" strokeWidth="1.2" />
-            <circle cx="20" cy="49" r="1.8" fill="#c93b3b" />
-            <line x1="80" y1="36" x2="80" y2="48" stroke="#d4af37" strokeWidth="1.2" />
-            <circle cx="80" cy="49" r="1.8" fill="#c93b3b" />
             <path d="M 24 44 Q 24 20 50 18 Q 76 20 76 44 L 78 92 L 22 92 Z" fill={hairColor} />
           </g>
         );
-      case 2: // 仙氣半束 + 金簪
+      case 2: // 仙氣半束後髮
         return (
           <g>
             <ellipse cx="50" cy="17" rx="13" ry="8" fill={hairColor} />
-            <line x1="34" y1="15" x2="68" y2="21" stroke="#d4af37" strokeWidth="1.8" strokeLinecap="round" />
-            <circle cx="68" cy="21" r="2.5" fill="#c93b3b" />
             <path d="M 23 44 Q 22 20 50 19 Q 78 20 77 44 L 83 96 L 17 96 Z" fill={hairColor} />
           </g>
         );
-      case 4: // 溫婉低盤
+      case 4: // 溫婉低盤後髮
         return (
           <g>
             <ellipse cx="50" cy="70" rx="29" ry="16" fill={hairColor} />
             <path d="M 25 46 Q 25 20 50 19 Q 75 20 75 46 L 73 72 L 27 72 Z" fill={hairColor} />
-            <circle cx="72" cy="30" r="3.5" fill={robeAccent} />
           </g>
         );
       default: // 長直披髮
         return (
           <g>
             <path d="M 22 44 Q 20 20 50 18 Q 80 20 78 44 L 84 96 L 16 96 Z" fill={hairColor} />
-            <circle cx="30" cy="28" r="3" fill={robeAccent} />
           </g>
         );
+    }
+  };
+
+  // 獨立頭飾層（男仙玉冠髮簪、女仙步搖金簪珠花；替換 headwear 時可完整取代不殘留）
+  const renderHeadwear = () => {
+    if (isMale) {
+      return (
+        <g>
+          <rect x="39" y="15" width="22" height="5" rx="2" fill={robeAccent} />
+          <circle cx="50" cy="17.5" r="2.2" fill="#a63434" />
+          <line x1="33" y1="17" x2="67" y2="17" stroke="#d4af37" strokeWidth="1.8" strokeLinecap="round" />
+        </g>
+      );
+    }
+
+    switch (hairStyle) {
+      case 1: // 雙環髻步搖
+        return (
+          <g>
+            <circle cx="24" cy="26" r="3" fill={robeAccent} />
+            <circle cx="76" cy="26" r="3" fill={robeAccent} />
+            <line x1="20" y1="36" x2="20" y2="48" stroke="#d4af37" strokeWidth="1.2" />
+            <circle cx="20" cy="49" r="1.8" fill="#c93b3b" />
+            <line x1="80" y1="36" x2="80" y2="48" stroke="#d4af37" strokeWidth="1.2" />
+            <circle cx="80" cy="49" r="1.8" fill="#c93b3b" />
+          </g>
+        );
+      case 2: // 仙氣半束金簪
+        return (
+          <g>
+            <line x1="34" y1="15" x2="68" y2="21" stroke="#d4af37" strokeWidth="1.8" strokeLinecap="round" />
+            <circle cx="68" cy="21" r="2.5" fill="#c93b3b" />
+          </g>
+        );
+      case 4: // 溫婉低盤髮飾
+        return <circle cx="72" cy="30" r="3.5" fill={robeAccent} />;
+      default: // 長直披髮珠花
+        return <circle cx="30" cy="28" r="3" fill={robeAccent} />;
     }
   };
 
@@ -334,7 +356,7 @@ export const AvatarSvg: React.FC<AvatarSvgProps> = ({
       case 'frontHair':
         return <g key="frontHair" data-layer="frontHair" data-source="procedural-svg">{renderFrontHair()}</g>;
       case 'headwear':
-        return null;
+        return <g key="headwear" data-layer="headwear" data-source="procedural-svg">{renderHeadwear()}</g>;
     }
   };
 
@@ -408,6 +430,9 @@ export const AvatarSvg: React.FC<AvatarSvgProps> = ({
 
           {/* 前髮劉海 */}
           {renderFrontHair()}
+
+          {/* 頭飾 */}
+          {renderHeadwear()}
         </>
       )}
     </svg>
