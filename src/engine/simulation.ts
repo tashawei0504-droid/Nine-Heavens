@@ -120,29 +120,78 @@ export function pushNpcHistory(npc: Character, year: number, month: number, text
   npc.lifeHistory = [`[天元${year}年${month}月] ${text}`, ...npc.lifeHistory].slice(0, 20);
 }
 
+interface AscensionOriginTemplate {
+  title: string;
+  originSummary: string;
+  chronicleText: string;
+  rollStats: () => { age: number; maxAge: number; charm: number; mood: number };
+}
+
+export const ASCENSION_ORIGINS: AscensionOriginTemplate[] = [
+  {
+    title: '百年苦修・長生飛升',
+    originSummary: '於凡間深山苦修百餘載，熬過三災九難，以深厚壽元根基白日飛升',
+    chronicleText: '你於凡間深山苦修百餘載，熬過三災九難終成正果，以深厚壽元根基白日飛升九重天，初登仙籍。',
+    rollStats: () => ({ age: randInt(160, 240), maxAge: 1200, charm: randInt(60, 74), mood: randInt(78, 90) }),
+  },
+  {
+    title: '紅塵悟情・風華飛升',
+    originSummary: '歷經紅塵萬丈而未失風骨，憑絕世風華引動仙霞接引飛升',
+    chronicleText: '你曾歷紅塵萬丈、傾倒眾生，一朝看破繁華卻未失風骨，憑絕世風華引動仙霞接引飛升九重天。',
+    rollStats: () => ({ age: randInt(80, 130), maxAge: 1000, charm: randInt(85, 96), mood: randInt(70, 84) }),
+  },
+  {
+    title: '劍心通明・悟道飛升',
+    originSummary: '於孤峰靜坐破除心魔、劍心通明，心境澄澈如鏡而感召天門洞開',
+    chronicleText: '你於孤峰靜坐悟道，一念破除心魔、劍心通明，憑澄澈無瑕之心境感召天門洞開，踏雲飛升。',
+    rollStats: () => ({ age: randInt(95, 145), maxAge: 1000, charm: randInt(66, 80), mood: randInt(90, 98) }),
+  },
+  {
+    title: '濟世積德・功德飛升',
+    originSummary: '在人間救苦濟世、廣結善緣，功德金光沖霄得天庭敕詔接引飛升',
+    chronicleText: '你在人間救苦濟世、廣結善緣，功德金光沖霄而起，得天庭敕詔接引飛升仙籍，壽元與聲望俱豐。',
+    rollStats: () => ({ age: randInt(110, 165), maxAge: 1100, charm: randInt(76, 88), mood: randInt(82, 92) }),
+  },
+  {
+    title: '秘境雷劫・頓悟飛升',
+    originSummary: '誤入上古秘境直面九重紫雷，於生死一線間破境頓悟，年少飛升',
+    chronicleText: '你誤入上古秘境直面九重紫雷，於生死一線間破境頓悟，年少便乘雷光直上九重天，餘壽悠長。',
+    rollStats: () => ({ age: randInt(75, 115), maxAge: 1050, charm: randInt(70, 84), mood: randInt(80, 92) }),
+  },
+  {
+    title: '琴棋書畫・雅韻飛升',
+    originSummary: '以雅韻入道、神遊太虛，一曲清音驚動仙界接引使而飄然飛升',
+    chronicleText: '你以雅韻入道、神遊太虛，一曲清音驚動仙界接引使，憑出塵風采與通透心境飄然踏雲飛升。',
+    rollStats: () => ({ age: randInt(90, 140), maxAge: 1000, charm: randInt(82, 94), mood: randInt(84, 95) }),
+  },
+];
+
 export function createInitialGameState(playerName = '雲知微'): GameState {
+  const ascension = pick(ASCENSION_ORIGINS);
+  const startStats = ascension.rollStats();
+
   const player: Character = {
     id: 'player',
     name: playerName,
     gender: 'female',
-    age: 118,
-    maxAge: 1000,
+    age: startStats.age,
+    maxAge: startStats.maxAge,
     title: '姻緣司小仙官',
     sect: '司命閣',
     location: 'siming',
     immortalStatus: '在位仙官',
     tribulationCount: 1,
-    origin: '人間才女飛升，因洞悉人心紅塵被天帝親點入主司命閣',
-    appearanceDesc: '眉目如畫，氣質靈動清雅，提筆批命時自有一股令人心折的威儀。',
-    lifeHistory: ['[天元1年1月] 領旨入駐九重天司命閣，掌管空白《司命簿》。'],
+    origin: ascension.originSummary,
+    appearanceDesc: '眉目如畫，氣質靈動清雅，初登九重天自有一股出塵仙姿。',
+    lifeHistory: [`[天元1年1月] ${ascension.title}：${ascension.originSummary}。`],
     realm: createRealm(2, '散仙境'),
     spiritRoot: generateSpiritRoot(),
     traits: ['溫潤', '腹黑'],
-    charm: 76,
+    charm: startStats.charm,
     alchemy: 22,
-    mood: 88,
+    mood: startStats.mood,
     avatar: generateAvatar('female'),
-    bio: '初入九重天司命閣的女仙官，掌管一卷空白《司命簿》，既修仙道，亦觀三界情緣。',
+    bio: `初登九重天的新晉仙君（${ascension.title}），既修仙道，亦觀三界情緣。`,
     relations: {},
   };
 
@@ -223,8 +272,8 @@ export function createInitialGameState(playerName = '雲知微'): GameState {
   addChronicle(
     state,
     '奇遇',
-    '初掌司命簿',
-    `你奉旨入駐九重天司命閣，領了一方小靈圃與一卷《司命簿》。三界男女仙魔的渡劫秘聞、歸位盛事與紅線八卦，皆將盡收眼底。`
+    ascension.title,
+    `${ascension.chronicleText}（起始壽元 ${startStats.age}/${startStats.maxAge}、魅力 ${startStats.charm}、心境 ${startStats.mood}）`
   );
 
   return state;

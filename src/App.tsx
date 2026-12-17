@@ -1417,34 +1417,35 @@ export default function App() {
               size={82}
               packId={game.paperDollPackId ?? DEFAULT_PAPER_DOLL_PACK_ID}
             />
-            <div>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 17, fontWeight: 700 }}>
                 {game.player.name} <span style={{ fontSize: 12, color: '#a63434' }}>♀</span>
               </div>
               <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>
                 {game.player.sect}・{game.player.title}
               </div>
-              <div style={{ marginTop: 6 }}>
+              <div style={{ marginTop: 4 }}>
                 <span className="tag tag-jade">{game.player.spiritRoot.type}</span>
                 <span className="tag">{game.player.spiritRoot.elements.join('')}</span>
+              </div>
+              <div style={{ fontSize: 12, marginTop: 6, lineHeight: 1.5 }}>
+                <div>
+                  境界：<strong>{game.player.realm.name} {game.player.realm.level} 層</strong>
+                </div>
+                <div>
+                  修為：{game.player.realm.exp} / {game.player.realm.maxExp}
+                  <div className="progress-track">
+                    <div className="progress-fill" style={{ width: `${expPct}%` }} />
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
           <div style={{ fontSize: 13, lineHeight: 1.8 }}>
-            <div>
-              境界：<strong>{game.player.realm.name} {game.player.realm.level} 層</strong>
-            </div>
-            <div>
-              修為：{game.player.realm.exp} / {game.player.realm.maxExp}
-              <div className="progress-track">
-                <div className="progress-fill" style={{ width: `${expPct}%` }} />
-              </div>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginTop: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginTop: 6 }}>
               <div>壽元：{game.player.age} / {game.player.maxAge}</div>
               <div>魅力：{game.player.charm}</div>
-              <div>丹道：{game.player.alchemy}</div>
               <div>心境：{game.player.mood}</div>
             </div>
           </div>
