@@ -285,6 +285,12 @@ export function getAvailableSpecialInteractions(
   state: GameState,
   npcId: string
 ): SpecialInteractionDef[] {
+  const npc = state.npcs.find((n) => n.id === npcId);
+  if (!npc) return [];
+  // M31：歷劫中或身處凡間紅塵者不可進行天界同逛仙市／出遊／拜訪／惡作劇等互動
+  if (npc.immortalStatus === '下凡歷劫' || npc.location === 'mortal_realm') {
+    return [];
+  }
   const rel = state.player.relations[npcId];
   const aff = rel?.affection ?? 0;
   return SPECIAL_INTERACTIONS.filter((item) => {

@@ -109,6 +109,8 @@ export default function App() {
   const [selectedNpcId, setSelectedNpcId] = useState<string | null>(game.npcs[0]?.id ?? null);
   const [lastDialogue, setLastDialogue] = useState<string>('');
   const [logFilter, setLogFilter] = useState<'全部' | ChronicleCategory>('全部');
+  const [journalOnlyFav, setJournalOnlyFav] = useState<boolean>(false);
+  const [journalOnlyWatched, setJournalOnlyWatched] = useState<boolean>(false);
 
   // Supabase 雲端帳號與同步狀態（含 P0-1~P0-6 完整防護）
   const [user, setUser] = useState<User | null>(null);
@@ -2191,6 +2193,24 @@ export default function App() {
               <option value="奇遇">突發奇遇</option>
             </select>
           </h2>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+            <button
+              type="button"
+              className={journalOnlyFav ? 'btn-primary' : ''}
+              style={{ fontSize: 11, padding: '2px 8px' }}
+              onClick={() => setJournalOnlyFav((v) => !v)}
+            >
+              只看收藏（{activeWatchlist.favoriteIntelIds.length}）
+            </button>
+            <button
+              type="button"
+              className={journalOnlyWatched ? 'btn-primary' : ''}
+              style={{ fontSize: 11, padding: '2px 8px' }}
+              onClick={() => setJournalOnlyWatched((v) => !v)}
+            >
+              只看關注
+            </button>
+          </div>
 
           <div className="chronicle-list">
             {(() => {
@@ -2247,10 +2267,36 @@ export default function App() {
                 return parts;
               };
 
+              const watchedSet = new Set(activeWatchlist.lifeIds);
+              const favSet = new Set(activeWatchlist.favoriteIntelIds);
+
+              // M27：過濾未認識人物的八卦紀錄；M25：先套用「只看收藏」「只看關注」再顯示
+              const visibleLogs = filteredLogs.filter((entry) => {
+                if (
+                  entry.category === '八卦' &&
+                  knownSet &&
+                  entry.involvedIds &&
+                  entry.involvedIds.length > 0 &&
+                  !entry.involvedIds.some((id) => knownSet.has(id))
+                ) {
+                  return false;
+                }
+                if (journalOnlyFav && !favSet.has(entry.id)) return false;
+                if (
+                  journalOnlyWatched &&
+                  (!entry.involvedIds || !entry.involvedIds.some((id) => watchedSet.has(id)))
+                ) {
+                  return false;
+                }
+                return true;
+              });
+
               const visibleIntels =
                 logFilter === '全部' || logFilter === '八卦'
                   ? queryVisibleIntels(activeWorldV2, activeViewer, activeWatchlist, {
                       knownLifeIds: game.knownLifeIds,
+                      onlyFavorites: journalOnlyFav,
+                      onlyWatched: journalOnlyWatched,
                     }).filter(
                       (intel) =>
                         !filteredLogs.some((entry) => entry.content.includes(intel.summary))
@@ -2259,17 +2305,31 @@ export default function App() {
 
               return (
                 <>
-                  {filteredLogs.map((entry) => (
-                    <div key={entry.id} className={`chronicle-item cat-${entry.category}`}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--ink-muted)' }}>
-                        <span>【{entry.category}】{renderClickableText(entry.title, entry.involvedIds)}</span>
-                        <span>天元 {entry.year} 年 {entry.month} 月 {entry.day ?? 1} 日</span>
+                  {visibleLogs.map((entry) => {
+                    const isFav = favSet.has(entry.id);
+                    return (
+                      <div key={entry.id} className={`chronicle-item cat-${entry.category}`}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: 'var(--ink-muted)' }}>
+                          <span>【{entry.category}】{renderClickableText(entry.title, entry.involvedIds)}</span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <span>天元 {entry.year} 年 {entry.month} 月 {entry.day ?? 1} 日</span>
+                            <button
+                              type="button"
+                              style={{ fontSize: 11, padding: '1px 6px' }}
+                              onClick={() =>
+                                handleChangeWatchlist(toggleFavoriteIntel(activeWatchlist, entry.id))
+                              }
+                            >
+                              {isFav ? '★ 已收藏' : '☆ 收藏'}
+                            </button>
+                          </div>
+                        </div>
+                        <div style={{ marginTop: 3 }}>{renderClickableText(entry.content, entry.involvedIds)}</div>
                       </div>
-                      <div style={{ marginTop: 3 }}>{renderClickableText(entry.content, entry.involvedIds)}</div>
-                    </div>
-                  ))}
+                    );
+                  })}
                   {visibleIntels.slice(0, 12).map((intel) => {
-                    const isFav = activeWatchlist.favoriteIntelIds.includes(intel.id);
+                    const isFav = favSet.has(intel.id);
                     return (
                       <div key={`intel_${intel.id}`} className="chronicle-item cat-八卦">
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: 'var(--ink-muted)' }}>

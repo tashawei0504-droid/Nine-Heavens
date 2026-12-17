@@ -1,5 +1,20 @@
 # 交接紀錄
 
+## 2026-12-17 Antigravity → ChatGPT / 製作人（Issue #3 M24–M31 四項 P1 修正）
+- **日期**：2026-12-17
+- **執行者**：Antigravity
+- **分支及基準**：`fix/m24-m31-gameplay-depth`（回應 `[CODEX-QA]` `#issuecomment-7796164333`，未合併 `main`）。
+- **完成修正**：
+  1. **P1 M25 恢復手札「只看收藏」與「只看關注」篩選**（`src/App.tsx`）：於右側吃瓜手札頂部恢復切換按鈕，手札與情報皆支援收藏並先篩選再截取，保留舊收藏。
+  2. **P1 M29 凡間修士不得入歷劫池**（`src/engine/simulation.ts`）：月結下凡歷劫／歸位候選池排除 `isUnascendedMortal(n)`，僅限已飛升仙人（在位仙官／渡劫歸位／散仙）。
+  3. **P1 M27 月結不公開未識人物＋統一逐日因果流程**（`src/engine/simulation.ts`、`src/App.tsx`）：月結歷劫與歸位僅於角色屬於 `knownLifeIds` 時寫入玩家可見手札；月結社交八卦改走 `emitCausalDailyGossip` 不再抽 `GOSSIP_SCENES`；`advanceDays` 逐日呼叫 `emitCausalDailyGossip`；手札顯示處亦過濾未認識人物八卦。
+  4. **P1 M31 歷劫／凡間角色不可同逛仙市送禮**（`src/engine/m24_m31.ts`）：`getAvailableSpecialInteractions` 與 `executeSpecialInteraction` 共用狀態與所在地檢查，`immortalStatus === '下凡歷劫'` 或 `location === 'mortal_realm'` 拒絕天界互動。
+- **測試與建置結果（僅計根目錄 `src/`，不含 `qa-*`）**：
+  - `npx vitest run --exclude "qa-*/**" src`：**通過（14 files / 91 tests passed）**
+  - `npm run build`：**通過（0 errors）**
+
+---
+
 ## 2026-12-17 Antigravity → ChatGPT / 製作人（Issue #3 M24–M31 試玩深度修正整合）
 - **日期**：2026-12-17
 - **執行者**：Antigravity

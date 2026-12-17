@@ -11,7 +11,7 @@ import {
   tryDutyEncounter,
 } from './m24_m31';
 import { SeededRng } from './rng';
-import { createInitialGameState } from './simulation';
+import { advanceMonth, createInitialGameState } from './simulation';
 
 describe('M24–M31 核心規則與因果測試', () => {
   it('[M24] 公務動態相遇依固定 RNG 結識新人物並寫入手札，且不重複寫入', () => {
@@ -83,6 +83,7 @@ describe('M24–M31 核心規則與因果測試', () => {
     const state = createInitialGameState('結侶測試');
     state.socialEnergy = 0;
     const target = state.npcs[0];
+    target.immortalStatus = '在位仙官';
     state.player.relations[target.id].affection = 69;
     expect(canConfessToNpc(state, target.id).ok).toBe(false);
 
@@ -96,6 +97,8 @@ describe('M24–M31 核心規則與因果測試', () => {
   it('[M31] 依好感開放差異互動，同逛仙市可贈送真實商品且同日原子防重複入帳', () => {
     const state = createInitialGameState('互動測試');
     const target = state.npcs[0];
+    target.immortalStatus = '在位仙官';
+    target.location = 'siming';
     state.player.relations[target.id].affection = -35;
     const negList = getAvailableSpecialInteractions(state, target.id).map((i) => i.id);
     expect(negList).toContain('prank');
@@ -118,5 +121,41 @@ describe('M24–M31 核心規則與因果測試', () => {
       expect(res.next.spiritStones).toBe(stonesBefore);
       expect(res.next.chronicle[0]?.title).toContain('同逛仙市');
     }
+  });
+
+  it('[CODEX-QA P1] 凡間修士跨月絕不被派下凡歷劫、未識人物不入月結手札、歷劫者不可同逛仙市', () => {
+    const state = createInitialGameState('回歸測試');
+    const mortal = generateMortalCultivatorNpc(99);
+    mortal.name = '凡修甲';
+    const unknownImmortal = state.npcs[0];
+    unknownImmortal.name = '未識乙';
+    unknownImmortal.immortalStatus = '在位仙官';
+    state.npcs = [mortal, unknownImmortal];
+    state.knownLifeIds = [mortal.id]; // 未識乙不在已知名單
+
+    const origRand = Math.random;
+    Math.random = () => 0.1;
+    try {
+      const next = advanceMonth(state);
+      const mortalAfter = next.npcs.find((n) => n.id === mortal.id)!;
+      expect(mortalAfter.immortalStatus).toBe('凡間修士');
+      expect(next.chronicle.some((c) => c.title.includes('未識乙') || c.content.includes('未識乙'))).toBe(false);
+    } finally {
+      Math.random = origRand;
+    }
+
+    // M31：歷劫中或位於 mortal_realm 不可同逛仙市
+    const tribNpc = state.npcs[1];
+    tribNpc.immortalStatus = '下凡歷劫';
+    tribNpc.location = 'mortal_realm';
+    state.player.relations[tribNpc.id] = {
+      targetId: tribNpc.id,
+      affection: 85,
+      label: '情愫暗生',
+      memory: [],
+    };
+    expect(getAvailableSpecialInteractions(state, tribNpc.id)).toEqual([]);
+    const strollRes = executeSpecialInteraction(state, tribNpc.id, 'market_stroll');
+    expect(strollRes.ok).toBe(false);
   });
 });
