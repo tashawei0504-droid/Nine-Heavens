@@ -1176,6 +1176,7 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     state.gifts = {};
     state.spiritStones = 200;
     const targetNpc = state.npcs[0];
+    targetNpc.immortalStatus = '在位仙官';
     state.player.relations[targetNpc.id] = {
       targetId: targetNpc.id,
       affection: 100,
@@ -1227,7 +1228,7 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     });
     expect(container.textContent).toContain('持有 1');
 
-    // M20 & M23：開啟人物名冊 → 點人物開詳情 → 0 日結為道侶，精力立即 10 → 9 且關係變為道侶
+    // M20 & M30：開啟人物名冊 → 點人物開詳情 → 0 日閒聊扣 1 精力（10→9）；結為道侶改為 0 精力 0 日
     const rosterBtn = findButtonByText(container, '人物名冊');
     await act(async () => {
       rosterBtn!.click();
@@ -1236,11 +1237,19 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     await act(async () => {
       card!.click();
     });
+    const chatBtn = findButtonByText(container, '閒聊敘舊');
+    expect(chatBtn).toBeDefined();
+    await act(async () => {
+      chatBtn!.click();
+    });
+    expect(container.textContent).toContain('社交精力：9 / 10');
+
     const confessBtn = findButtonByText(container, '結為道侶');
     expect(confessBtn).toBeDefined();
     await act(async () => {
       confessBtn!.click();
     });
+    // M30：結為道侶為 0 精力，仍維持 9 / 10
     expect(container.textContent).toContain('社交精力：9 / 10');
     const savedAfterConfess = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
     expect(savedAfterConfess.state.player.relations[targetNpc.id].label).toBe('道侶');
@@ -1297,6 +1306,8 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     const state = createInitialGameState('同住測試仙官');
     state.onboardingDone = true;
     const targetNpc = state.npcs[0];
+    targetNpc.immortalStatus = '在位仙官';
+    targetNpc.immortalStatus = '在位仙官';
     // 雙向好感 100、尚未結侶
     state.player.relations[targetNpc.id] = {
       targetId: targetNpc.id,
@@ -1321,7 +1332,7 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     await act(async () => {
       rosterBtn!.click();
     });
-    const npcCard = container.querySelector('.npc-card') as HTMLElement | null;
+    const npcCard = container.querySelector('.modal-card .npc-card') as HTMLElement | null;
     expect(npcCard).not.toBeNull();
     await act(async () => {
       npcCard!.click();
@@ -1567,5 +1578,112 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     } finally {
       unregisterPaperDollAssetPack(customPackId);
     }
+  });
+
+  it('[M25-M31 UI] 移除三界動態、標題改為「吃瓜手札」、手札人名可點擊開詳情、M30 結侶 0 精力與資格禁用', async () => {
+    const state = createInitialGameState('試玩仙官');
+    state.onboardingDone = true;
+    state.socialEnergy = 0;
+    const npcA = state.npcs[0];
+    npcA.immortalStatus = '在位仙官';
+    state.player.relations[npcA.id].affection = 50; // 未達 70
+    state.chronicle.unshift({
+      id: 'log_m28_click',
+      year: 1,
+      month: 1,
+      day: 2,
+      category: '八卦',
+      title: `雲階偶遇・${npcA.name}`,
+      content: `有人看見【${npcA.name}】在雲海亭獨坐品茶。`,
+      involvedIds: [npcA.id],
+    });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(createSaveEnvelope(state, null)));
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    // M25：不應再有獨立「三界動態」分頁按鈕
+    expect(findButtonByText(container, '三界動態')).toBeUndefined();
+    // M26：標題為「吃瓜手札」，不含「《司命簿》吃瓜手札」
+    expect(container.textContent).toContain('吃瓜手札');
+    expect(container.textContent).not.toContain('《司命簿》吃瓜手札');
+
+    // M28：點擊手札中已知 NPC 人名按鈕，直接開啟共用人物詳情彈窗（0 日 0 精力）
+    const npcLinkBtn = container.querySelector(`button[data-npc-link="${npcA.id}"]`) as HTMLButtonElement | null;
+    expect(npcLinkBtn).not.toBeNull();
+    await act(async () => {
+      npcLinkBtn!.click();
+    });
+    expect(container.textContent).toContain(`${npcA.name}・人物詳情`);
+
+    // M30：好感 50 未達 70 時「結為道侶」必須為 disabled
+    const confessBtn = findButtonByText(container, '結為道侶') as HTMLButtonElement | undefined;
+    expect(confessBtn).toBeDefined();
+    expect(confessBtn?.disabled).toBe(true);
+    expect(confessBtn?.textContent).not.toContain('-1 精力');
+  });
+
+  it('[CODEX-QA P1-R3] 合併情報（worldV2.intels）遮蔽未識參與者姓名且不揭露關係真值，只看收藏亦適用', async () => {
+    const state = createInitialGameState('情報遮蔽驗證');
+    state.onboardingDone = true;
+    const knownNpc = state.npcs[0];
+    const unknownLifeId = 'life_unknown_b';
+    state.knownLifeIds = [knownNpc.id];
+    if (state.worldV2) {
+      const templateLife = Object.values(state.worldV2.registry.lives)[0];
+      state.worldV2.registry.lives[unknownLifeId] = {
+        ...templateLife,
+        lifeId: unknownLifeId,
+        soulId: 'soul_unknown_b',
+        name: '未識乙（凡世）',
+      };
+      state.worldV2.events.push({
+        id: 'evt_r3_mixed',
+        month: 2,
+        templateId: 'evt_social_bond',
+        parties: [knownNpc.id, unknownLifeId],
+        severity: '日常',
+        visibility: '公開',
+        outcome: '結交同道',
+        summary: `${knownNpc.name}與未識乙（凡世）飲茶。`,
+      });
+      state.worldV2.intels.push({
+        id: 'intel_r3_mixed',
+        month: 2,
+        eventRef: 'evt_r3_mixed',
+        channel: '仙友閒談',
+        credibility: '已證實',
+        heat: 30,
+        scope: '公開',
+        knownBy: [knownNpc.id],
+        summary: `${knownNpc.name}與未識乙（凡世）近來往來密切，已成好友。`,
+      });
+      state.watchlist = {
+        lifeIds: [],
+        pairKeys: [],
+        trackedEventIds: [],
+        favoriteIntelIds: ['intel_r3_mixed'],
+      };
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(createSaveEnvelope(state, null)));
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    // 一般顯示不曝光未識人物姓名與「已成好友」
+    expect(container.textContent).not.toContain('未識乙（凡世）');
+    expect(container.textContent).not.toContain('已成好友');
+    expect(container.textContent).toContain('某位陌生仙友');
+
+    // 點擊「只看收藏」後同樣遮蔽
+    const favFilterBtn = findButtonByText(container, '只看收藏');
+    expect(favFilterBtn).toBeDefined();
+    await act(async () => {
+      favFilterBtn!.click();
+    });
+    expect(container.textContent).not.toContain('未識乙（凡世）');
+    expect(container.textContent).toContain('某位陌生仙友');
   });
 });

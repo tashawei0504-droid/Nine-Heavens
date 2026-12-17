@@ -25,7 +25,17 @@ export interface AvatarGenes {
   accessory: number; // 0: 無, 1: 額間花鈿, 2: 雲紋抹額, 3: 淚痣, 4: 硃砂眉心點
 }
 
-export type RealmName = '散仙境' | '靈官境' | '地仙境' | '天仙境' | '上神境';
+export type RealmName =
+  | '練氣期'
+  | '築基期'
+  | '金丹期'
+  | '元嬰期'
+  | '化神期'
+  | '散仙境'
+  | '靈官境'
+  | '地仙境'
+  | '天仙境'
+  | '上神境';
 
 export interface RealmInfo {
   name: RealmName;
@@ -71,7 +81,7 @@ export interface RelationRecord {
   memory: string[]; // 近期互動記憶
 }
 
-export type ImmortalStatus = '在位仙官' | '下凡歷劫' | '渡劫歸位';
+export type ImmortalStatus = '凡間修士' | '散仙' | '在位仙官' | '下凡歷劫' | '渡劫歸位';
 
 export type LocationId = 'residence' | 'siming' | 'yaochi' | 'nantian' | 'ghost_market' | 'mortal_realm';
 
@@ -150,10 +160,12 @@ export interface ChronicleEntry {
   id: string;
   year: number;
   month: number;
+  day?: number;
   category: ChronicleCategory;
   title: string;
   content: string;
   involvedIds?: string[];
+  eventKey?: string;
 }
 
 export interface InterventionChoice {

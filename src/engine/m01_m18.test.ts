@@ -287,6 +287,7 @@ describe('M01–M18 核心試玩修正驗收', () => {
       // 3. [CODEX-QA M21 P1] 未任職散仙 1 月 30 日跨月產生已知人物可見八卦時，立即停於 2 月 1 日（不提示領俸）
       Math.random = () => 0.6;
       const crossUnemployed = createInitialGameState('散仙跨月吃瓜');
+      crossUnemployed.npcs[0].immortalStatus = '下凡歷劫';
       crossUnemployed.day = DAYS_PER_MONTH;
       crossUnemployed.pendingEvent = null;
       const r3 = autoAdvanceUntilEvent(crossUnemployed, 30);

@@ -30,6 +30,11 @@ import {
   stepPhase8SocialMonth,
 } from './phase8Social';
 import {
+  emitCausalDailyGossip,
+  isUnascendedMortal,
+  tryDutyEncounter,
+} from './m24_m31';
+import {
   Character,
   ChronicleCategory,
   ChronicleEntry,
@@ -472,9 +477,17 @@ export function advanceMonth(prev: GameState): GameState {
     }
   });
 
-  // 2. 渡劫與歸位大事件（必看特色！）
-  const inTribulation = next.npcs.filter((n) => n.immortalStatus === '下凡歷劫');
-  const inHeaven = next.npcs.filter((n) => n.immortalStatus !== '下凡歷劫');
+  // 2. 渡劫與歸位大事件（M29：未飛升凡間修士不得入歷劫池；M27：僅已認識人物寫入玩家可見手札）
+  const knownSet = next.knownLifeIds ? new Set(next.knownLifeIds) : null;
+  const isKnownToPlayer = (npcId: string) => !knownSet || knownSet.has(npcId);
+  const inTribulation = next.npcs.filter(
+    (n) => !isUnascendedMortal(n) && n.immortalStatus === '下凡歷劫'
+  );
+  const inHeaven = next.npcs.filter(
+    (n) =>
+      !isUnascendedMortal(n) &&
+      (n.immortalStatus === '在位仙官' || n.immortalStatus === '渡劫歸位' || n.immortalStatus === '散仙')
+  );
 
   // 2a. 有正在歷劫的仙人 -> 高機率「重歸仙位」
   if (inTribulation.length > 0 && Math.random() < 0.65) {
@@ -484,118 +497,35 @@ export function advanceMonth(prev: GameState): GameState {
     returning.realm.level = Math.min(9, returning.realm.level + 1);
     const scene = pick(TRIBULATION_RETURN_SCENES);
     pushNpcHistory(returning, next.year, next.month, `完成第 ${returning.tribulationCount} 次歷劫，重歸仙位。`);
-    addChronicle(
-      next,
-      '八卦',
-      `仙君歸位：${returning.name}`,
-      `${returning.sect}的【${returning.name}】（${returning.gender === 'male' ? '男仙' : '女仙'}）${scene}`,
-      [returning.id]
-    );
+    if (isKnownToPlayer(returning.id)) {
+      addChronicle(
+        next,
+        '八卦',
+        `仙君歸位：${returning.name}`,
+        `${returning.sect}的【${returning.name}】（${returning.gender === 'male' ? '男仙' : '女仙'}）${scene}`,
+        [returning.id]
+      );
+    }
   }
 
-  // 2b. 有在位仙官 -> 觸發「下凡渡劫」
+  // 2b. 有已飛升在天界仙人 -> 觸發「下凡渡劫」
   if (inHeaven.length > 0 && Math.random() < 0.55) {
     const going = pick(inHeaven);
     going.immortalStatus = '下凡歷劫';
     const scene = pick(TRIBULATION_START_SCENES);
     pushNpcHistory(going, next.year, next.month, `奉旨下凡歷劫，墜入人間紅塵。`);
-    addChronicle(
-      next,
-      '八卦',
-      `下凡渡劫：${going.name}`,
-      `${going.sect}的【${going.name}】${scene}`,
-      [going.id]
-    );
-  }
-
-  // 3. 每月額外產出 3 則三界吃瓜八卦與社交演化（總計 4~5 則）
-  for (let g = 0; g < 3; g++) {
-    if (next.npcs.length < 2) break;
-    const a = pick(next.npcs);
-    const others = next.npcs.filter((n) => n.id !== a.id);
-    const b = pick(others);
-
-    const existing = a.relations[b.id] ?? {
-      targetId: b.id,
-      affection: 0,
-      label: '陌生' as RelationLabel,
-      memory: [],
-    };
-    const existingB = b.relations[a.id] ?? {
-      targetId: a.id,
-      affection: 0,
-      label: '陌生' as RelationLabel,
-      memory: [],
-    };
-
-    const roll = Math.random();
-    if (roll < 0.35) {
-      const delta = randInt(8, 18);
-      existing.affection = Math.min(100, existing.affection + delta);
-      existingB.affection = Math.min(100, existingB.affection + delta);
-      existing.label = computeRelationLabel(existing.affection, existing.label);
-      existingB.label = computeRelationLabel(existingB.affection, existingB.label);
-
-      const gossipText = pick(GOSSIP_SCENES)(a, b);
-      pushNpcHistory(a, next.year, next.month, `與${b.name}傳出紅線緋聞。`);
-      addChronicle(next, '八卦', '三界吃瓜', gossipText, [a.id, b.id]);
-    } else if (roll < 0.65) {
-      const delta = -randInt(10, 22);
-      existing.affection = Math.max(-100, existing.affection + delta);
-      existingB.affection = Math.max(-100, existingB.affection + delta);
-      existing.label = computeRelationLabel(existing.affection, existing.label);
-      existingB.label = computeRelationLabel(existingB.affection, existingB.label);
-
-      const aLikesPlayer = (next.player.relations[a.id]?.affection ?? 0) >= 35;
-      const bLikesPlayer = (next.player.relations[b.id]?.affection ?? 0) >= 35;
-
-      const text =
-        aLikesPlayer && bLikesPlayer
-          ? `【修羅場！】${a.sect}的【${a.name}】與${b.sect}的【${b.name}】在司命閣外狹路相逢，竟為了誰該先送你靈茶而冷言相向，氣氛劍拔弩張！`
-          : `【仙君失和】【${a.name}】與【${b.name}】因爭奪一處靈脈洞府鬧得不歡而散，彼此心生芥蒂。`;
-
-      pushNpcHistory(a, next.year, next.month, `與${b.name}爆發爭執，關係轉冷。`);
-      addChronicle(next, '八卦', aLikesPlayer && bLikesPlayer ? '閣外修羅場' : '仙君失和', text, [
-        a.id,
-        b.id,
-      ]);
-    } else if (roll < 0.85) {
-      const rel = next.player.relations[a.id];
-      if (rel) {
-        const bonus = randInt(4, 10);
-        rel.affection = Math.min(100, rel.affection + bonus);
-        rel.label = computeRelationLabel(rel.affection, rel.label);
-        addChronicle(
-          next,
-          '社交',
-          `${a.name}夜訪司命閣`,
-          `${a.sect}的【${a.name}】趁著月色來司命閣探望你，留下一壺雲霧靈茶與一則三界秘聞便匆匆離去（好感 +${bonus}）。`,
-          [a.id]
-        );
-      }
-    } else {
-      a.realm.level += 1;
-      if (a.realm.level > 9) {
-        const idx = REALM_ORDER.indexOf(a.realm.name);
-        if (idx < REALM_ORDER.length - 1) {
-          a.realm = createRealm(1, REALM_ORDER[idx + 1]);
-          pushNpcHistory(a, next.year, next.month, `成功晉升${a.realm.name}！`);
-          addChronicle(
-            next,
-            '八卦',
-            `${a.name}破境飛升`,
-            `九重天降下祥雲，【${a.name}】成功晉升【${a.realm.name}】，引得各方仙君道賀。`,
-            [a.id]
-          );
-        } else {
-          a.realm.level = 9;
-        }
-      }
+    if (isKnownToPlayer(going.id)) {
+      addChronicle(
+        next,
+        '八卦',
+        `下凡渡劫：${going.name}`,
+        `${going.sect}的【${going.name}】${scene}`,
+        [going.id]
+      );
     }
-
-    a.relations[b.id] = existing;
-    b.relations[a.id] = existingB;
   }
+
+  // 3. M27：月結僅保留專屬事件（渡劫／歸位／新星／俸祿），每日因果八卦統一由 advanceDays 逐日演算一次
 
   // 4. 偶爾有新仙君飛升 / 造訪（上限 18 人）
   if (next.npcs.length < 18 && Math.random() < 0.25) {
@@ -728,6 +658,9 @@ export function advanceDays(
       }
     }
 
+    // M27：共用逐日因果事件演算（涵蓋公務、遊歷、修煉、社交與自動推進經過的每一日）
+    emitCausalDailyGossip(cur);
+
     const remaining = days - step - 1;
     const shouldInterrupt =
       options.allowInterrupt !== false &&
@@ -781,7 +714,7 @@ export function resumePendingAction(prev: GameState): {
       `你續行【${action.label}】${completedDays} 日，修為精進 +${gain}。`
     );
   }
-  // CODEX-QA 公務 P1：公務僅在完整做滿剩餘天數（未再中斷）時才結算一次政績／功德／專精
+  // CODEX-QA 公務 P1：公務僅在完整做滿剩餘天數（未再中斷）時才結算一次政績／功德／專精＋M24 動態相遇
   if (action.type === 'duty' && !adv.interrupted && adv.next.officeSystem) {
     const dutyRes = completeRoutineDuty(adv.next.officeSystem, 'life_player');
     if (dutyRes.ok) {
@@ -792,36 +725,13 @@ export function resumePendingAction(prev: GameState): {
         `${dutyRes.departmentName}公務`,
         `你續行完成【${dutyRes.departmentName}】例行公務（共 3 日），政績 +6、功德 +5、${dutyRes.expertiseGained}專精 +3。`
       );
+      const playerCareer = adv.next.officeSystem.careers['life_player'];
+      if (playerCareer?.departmentId) {
+        tryDutyEncounter(adv.next, playerCareer.departmentId);
+      }
     }
   }
   return { next: adv.next, resumedDays: completedDays, interrupted: adv.interrupted };
-}
-
-/**
- * M22：每日依機率為已認識人物產生一則合理日常或八卦（不保證每日硬湊、不洩漏隱藏真相）
- */
-function tryEmitDailyGossipOrSlice(state: GameState): boolean {
-  const knownSet = state.knownLifeIds ? new Set(state.knownLifeIds) : null;
-  const knownNpcs = knownSet ? state.npcs.filter((n) => knownSet.has(n.id)) : state.npcs;
-  if (knownNpcs.length === 0) return false;
-  if (Math.random() >= 0.22) return false;
-
-  const a = pick(knownNpcs);
-  const others = knownNpcs.filter((n) => n.id !== a.id);
-  if (others.length > 0 && Math.random() < 0.65) {
-    const b = pick(others);
-    const scene = pick(GOSSIP_SCENES)(a, b);
-    addChronicle(state, '八卦', `三界見聞：${a.name}與${b.name}`, scene, [a.id, b.id]);
-    return true;
-  }
-
-  const dailyLines = [
-    `【日常見聞】${a.sect}的【${a.name}】今日在雲海亭獨自品茗悟道，神色淡然，引得幾位路過仙友駐足寒暄。`,
-    `【司命手記】聽聞【${a.name}】近日忙於${a.sect}事務，托靈鶴捎來一盞清茶向你致意。`,
-    `【坊間傳聞】【${a.name}】在九重天坊市相中一枚古玉，與掌櫃討價還價半晌，趣聞傳遍半座仙街。`,
-  ];
-  addChronicle(state, '八卦', `三界日常：${a.name}`, pick(dailyLines), [a.id]);
-  return true;
 }
 
 /**
@@ -884,8 +794,7 @@ export function autoAdvanceUntilEvent(
       };
     }
 
-    // M22：每日依機率產生已知人物日常／八卦，並一併比對當日 advanceDays（含月結）新增之已知人物可見八卦
-    const emitted = tryEmitDailyGossipOrSlice(cur);
+    // M22 & M27：每日因果日常／八卦已由 advanceDays 共用逐日流程生成一次，外層僅比對當日新增之可見八卦／社交手札
     const knownSet = cur.knownLifeIds ? new Set(cur.knownLifeIds) : null;
     const hasNewVisibleGossip = cur.chronicle.some((entry) => {
       if (beforeChronicleIds.has(entry.id)) return false;
@@ -894,7 +803,7 @@ export function autoAdvanceUntilEvent(
       if (!entry.involvedIds || entry.involvedIds.length === 0) return true;
       return entry.involvedIds.some((id) => knownSet.has(id));
     });
-    if (emitted || hasNewVisibleGossip) {
+    if (hasNewVisibleGossip) {
       return {
         next: cur,
         daysAdvanced,
