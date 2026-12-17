@@ -1,11 +1,13 @@
 import React from 'react';
 import { AvatarGenes, Gender } from '../types/game';
+import { PaperDollLayerKey, ResolvedPaperDollLayer } from '../types/phase9';
 
 interface AvatarSvgProps {
   genes: AvatarGenes;
   gender?: Gender;
   size?: number;
   className?: string;
+  resolvedLayers?: ResolvedPaperDollLayer[];
 }
 
 export const AvatarSvg: React.FC<AvatarSvgProps> = ({
@@ -13,6 +15,7 @@ export const AvatarSvg: React.FC<AvatarSvgProps> = ({
   gender = 'female',
   size = 72,
   className = '',
+  resolvedLayers,
 }) => {
   const {
     faceShape,
@@ -283,6 +286,58 @@ export const AvatarSvg: React.FC<AvatarSvgProps> = ({
     }
   };
 
+  const renderProceduralLayer = (key: PaperDollLayerKey) => {
+    switch (key) {
+      case 'backdrop':
+        return null;
+      case 'backHair':
+        return <g key="backHair" data-layer="backHair" data-source="procedural-svg">{renderBackHair()}</g>;
+      case 'body':
+        return (
+          <g key="body" data-layer="body" data-source="procedural-svg">
+            <rect x={isMale ? 42 : 44} y="73" width={isMale ? 16 : 12} height="14" fill={skinColor} />
+          </g>
+        );
+      case 'outfit':
+        return (
+          <g key="outfit" data-layer="outfit" data-source="procedural-svg">
+            <path
+              d={isMale ? 'M 10 100 Q 18 81 42 81 L 58 81 Q 82 81 90 100 Z' : 'M 17 100 Q 24 82 44 81 L 56 81 Q 76 82 83 100 Z'}
+              fill={robeColor}
+            />
+            <path d="M 41 81 L 52 98 L 58 81" fill="none" stroke={robeAccent} strokeWidth="3.2" />
+            <path d="M 59 81 L 47 99" fill="none" stroke={robeAccent} strokeWidth="2.4" />
+          </g>
+        );
+      case 'face':
+        return (
+          <g key="face" data-layer="face" data-source="procedural-svg">
+            {renderFace()}
+            {!isMale && (
+              <>
+                <ellipse cx="36" cy="59" rx="4.8" ry="2.2" fill="#e89a93" opacity="0.34" />
+                <ellipse cx="64" cy="59" rx="4.8" ry="2.2" fill="#e89a93" opacity="0.34" />
+              </>
+            )}
+          </g>
+        );
+      case 'brows':
+        return <g key="brows" data-layer="brows" data-source="procedural-svg">{renderBrows()}</g>;
+      case 'eyes':
+        return <g key="eyes" data-layer="eyes" data-source="procedural-svg">{renderEyes()}</g>;
+      case 'nose':
+        return <g key="nose" data-layer="nose" data-source="procedural-svg">{renderNose()}</g>;
+      case 'mouth':
+        return <g key="mouth" data-layer="mouth" data-source="procedural-svg">{renderMouth()}</g>;
+      case 'accessory':
+        return <g key="accessory" data-layer="accessory" data-source="procedural-svg">{renderAccessory()}</g>;
+      case 'frontHair':
+        return <g key="frontHair" data-layer="frontHair" data-source="procedural-svg">{renderFrontHair()}</g>;
+      case 'headwear':
+        return null;
+    }
+  };
+
   return (
     <svg
       width={size}
@@ -300,38 +355,61 @@ export const AvatarSvg: React.FC<AvatarSvgProps> = ({
         flexShrink: 0,
       }}
     >
-      {/* 後髮與頭飾 */}
-      {renderBackHair()}
-
-      {/* 脖子與古風衣袍（男性寬肩） */}
-      <rect x={isMale ? 42 : 44} y="73" width={isMale ? 16 : 12} height="14" fill={skinColor} />
-      <path
-        d={isMale ? 'M 10 100 Q 18 81 42 81 L 58 81 Q 82 81 90 100 Z' : 'M 17 100 Q 24 82 44 81 L 56 81 Q 76 82 83 100 Z'}
-        fill={robeColor}
-      />
-      <path d="M 41 81 L 52 98 L 58 81" fill="none" stroke={robeAccent} strokeWidth="3.2" />
-      <path d="M 59 81 L 47 99" fill="none" stroke={robeAccent} strokeWidth="2.4" />
-
-      {/* 臉龐與腮紅 */}
-      {renderFace()}
-      {!isMale && (
+      {resolvedLayers ? (
+        resolvedLayers.map((layer) =>
+          layer.source === 'custom-asset' && layer.assetUrl ? (
+            <image
+              key={layer.key}
+              href={layer.assetUrl}
+              x="0"
+              y="0"
+              width="100"
+              height="100"
+              preserveAspectRatio="xMidYMid meet"
+              data-layer={layer.key}
+              data-slot-id={layer.slotId}
+              data-source="custom-asset"
+            />
+          ) : (
+            renderProceduralLayer(layer.key)
+          )
+        )
+      ) : (
         <>
-          <ellipse cx="36" cy="59" rx="4.8" ry="2.2" fill="#e89a93" opacity="0.34" />
-          <ellipse cx="64" cy="59" rx="4.8" ry="2.2" fill="#e89a93" opacity="0.34" />
+          {/* 後髮與頭飾 */}
+          {renderBackHair()}
+
+          {/* 脖子與古風衣袍（男性寬肩） */}
+          <rect x={isMale ? 42 : 44} y="73" width={isMale ? 16 : 12} height="14" fill={skinColor} />
+          <path
+            d={isMale ? 'M 10 100 Q 18 81 42 81 L 58 81 Q 82 81 90 100 Z' : 'M 17 100 Q 24 82 44 81 L 56 81 Q 76 82 83 100 Z'}
+            fill={robeColor}
+          />
+          <path d="M 41 81 L 52 98 L 58 81" fill="none" stroke={robeAccent} strokeWidth="3.2" />
+          <path d="M 59 81 L 47 99" fill="none" stroke={robeAccent} strokeWidth="2.4" />
+
+          {/* 臉龐與腮紅 */}
+          {renderFace()}
+          {!isMale && (
+            <>
+              <ellipse cx="36" cy="59" rx="4.8" ry="2.2" fill="#e89a93" opacity="0.34" />
+              <ellipse cx="64" cy="59" rx="4.8" ry="2.2" fill="#e89a93" opacity="0.34" />
+            </>
+          )}
+
+          {/* 五官 */}
+          {renderBrows()}
+          {renderEyes()}
+          {renderNose()}
+          {renderMouth()}
+
+          {/* 額飾 */}
+          {renderAccessory()}
+
+          {/* 前髮劉海 */}
+          {renderFrontHair()}
         </>
       )}
-
-      {/* 五官 */}
-      {renderBrows()}
-      {renderEyes()}
-      {renderNose()}
-      {renderMouth()}
-
-      {/* 額飾 */}
-      {renderAccessory()}
-
-      {/* 前髮劉海 */}
-      {renderFrontHair()}
     </svg>
   );
 };

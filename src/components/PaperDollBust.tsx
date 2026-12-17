@@ -19,8 +19,8 @@ export interface PaperDollBustProps {
 
 /**
  * Phase 9 胸像紙娃娃渲染器：
- * - 預設以既有 AvatarSvg 為基礎，確保所有舊角色與舊存檔外觀 100% 不變
- * - 支援外部素材包或單層覆蓋（custom-asset），可無縫熱替換任意圖層
+ * - 依 12 層標準順序逐層選用自訂素材（<image data-layer=...>）或內建 SVG 圖層
+ * - 自訂素材真正取代對應原圖層（而非疊加在原圖層上），缺素材時安全回退至內建 SVG
  */
 export const PaperDollBust: React.FC<PaperDollBustProps> = ({
   genes,
@@ -35,9 +35,6 @@ export const PaperDollBust: React.FC<PaperDollBustProps> = ({
     packId: activePack.packId,
     layerAssetOverrides,
   });
-  const customLayers = resolvedLayers.filter(
-    (layer) => layer.source === 'custom-asset' && Boolean(layer.assetUrl)
-  );
 
   return (
     <div
@@ -52,25 +49,12 @@ export const PaperDollBust: React.FC<PaperDollBustProps> = ({
         flexShrink: 0,
       }}
     >
-      <AvatarSvg genes={genes} gender={gender} size={size} />
-      {customLayers.map((layer) => (
-        <img
-          key={layer.key}
-          src={layer.assetUrl}
-          alt={`paper-doll-${layer.key}`}
-          data-layer={layer.key}
-          data-slot-id={layer.slotId}
-          style={{
-            position: 'absolute',
-            inset: 0,
-            width: '100%',
-            height: '100%',
-            objectFit: 'contain',
-            pointerEvents: 'none',
-            zIndex: layer.zIndex,
-          }}
-        />
-      ))}
+      <AvatarSvg
+        genes={genes}
+        gender={gender}
+        size={size}
+        resolvedLayers={resolvedLayers}
+      />
     </div>
   );
 };

@@ -8,6 +8,10 @@ import {
   PRE_MIGRATION_BACKUP_KEY,
   STORAGE_KEY,
 } from './engine/saveManager';
+import {
+  registerPaperDollAssetPack,
+  unregisterPaperDollAssetPack,
+} from './engine/phase9PaperDoll';
 import { createInitialGameState } from './engine/simulation';
 
 type AuthCallback = (event: string, session: { user: { id: string; email: string } } | null) => void;
@@ -1407,5 +1411,102 @@ describe('App.tsx 實際掛載整合測試（jsdom・mock Supabase）', () => {
     expect(saved.state.player.avatar.robeAccent).toBe('#7c9a82');
     expect(saved.state.player.avatar.faceShape).toBe(origFaceShape);
     expect(saved.state.player.avatar.hairStyle).toBe(origHairStyle);
+
+    // 真正卸載重掛，確認重載後仍保留換裝結果與原五官基因
+    await act(async () => {
+      root.unmount();
+    });
+    root = createRoot(container);
+    await act(async () => {
+      root.render(<App />);
+    });
+    const savedReloaded = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    expect(savedReloaded.state.player.avatar.robeColor).toBe('#e8e4dc');
+    expect(savedReloaded.state.player.avatar.faceShape).toBe(origFaceShape);
+    expect(savedReloaded.state.player.avatar.hairStyle).toBe(origHairStyle);
+  });
+
+  it('[Phase 9 PaperDoll - P1] 切換自訂素材包真正替換原圖層（非疊加）並依 12 層順序渲染，切回預設恢復原圖層', async () => {
+    const customPackId = 'qa-custom-eye-pack';
+    registerPaperDollAssetPack({
+      packId: customPackId,
+      name: 'QA 閉眼測試素材包',
+      version: '1.0.0',
+      layers: {
+        eyes: {
+          eye_0: {
+            slotId: 'eye_0',
+            label: '自訂閉眼',
+            assetUrl: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg"/>',
+          },
+        },
+        backHair: {
+          female_hair_2: {
+            slotId: 'female_hair_2',
+            label: '自訂後髮',
+            assetUrl: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg"/>',
+          },
+        },
+      },
+    });
+
+    try {
+      const state = createInitialGameState('替換仙官');
+      state.onboardingDone = true;
+      state.player.gender = 'female';
+      state.player.avatar.eyeShape = 0;
+      state.player.avatar.eyeColor = '#123456';
+      state.player.avatar.hairStyle = 2;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(createSaveEnvelope(state, null)));
+
+      await act(async () => {
+        root.render(<App />);
+      });
+
+      // 預設狀態：玩家名帖應有 2 個 #123456 眼珠圓形
+      const initialBust = container.querySelector('[data-testid="paper-doll-bust"]');
+      expect(initialBust?.querySelectorAll('circle[fill="#123456"]').length).toBe(2);
+
+      // 開啟更名 / 捏臉並切換至自訂素材包
+      const customizeBtn = findButtonByText(container, '更名 / 捏臉');
+      await act(async () => {
+        customizeBtn!.click();
+      });
+      const packSelect = container.querySelector('select[aria-label="選擇紙娃娃素材包"]') as HTMLSelectElement;
+      expect(packSelect).not.toBeNull();
+      await act(async () => {
+        packSelect.value = customPackId;
+        packSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+      // 玩家名帖與捏臉預覽皆應切換至 customPackId，且原眼珠 circle[fill="#123456"] 必須完全被取代（數量 = 0）
+      const allBusts = Array.from(container.querySelectorAll('[data-testid="paper-doll-bust"]'));
+      expect(allBusts.length).toBeGreaterThanOrEqual(2);
+      for (const bust of allBusts) {
+        expect(bust.getAttribute('data-pack-id')).toBe(customPackId);
+        expect(bust.querySelectorAll('image[data-layer="eyes"]').length).toBe(1);
+        expect(bust.querySelectorAll('circle[fill="#123456"]').length).toBe(0);
+        // 確認 backHair 確實排在 face 之前
+        const orderedLayers = Array.from(bust.querySelectorAll('[data-layer]')).map((el) =>
+          el.getAttribute('data-layer')
+        );
+        expect(orderedLayers.indexOf('backHair')).toBeGreaterThanOrEqual(0);
+        expect(orderedLayers.indexOf('face')).toBeGreaterThan(orderedLayers.indexOf('backHair'));
+      }
+
+      // 切回預設素材包：自訂 eyes 圖層消失，原眼珠 circle[fill="#123456"] 恢復為 2 個
+      await act(async () => {
+        packSelect.value = 'default-svg-procedural';
+        packSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      const bustsAfterRevert = Array.from(container.querySelectorAll('[data-testid="paper-doll-bust"]'));
+      for (const bust of bustsAfterRevert) {
+        expect(bust.getAttribute('data-pack-id')).toBe('default-svg-procedural');
+        expect(bust.querySelectorAll('image[data-layer="eyes"]').length).toBe(0);
+        expect(bust.querySelectorAll('circle[fill="#123456"]').length).toBe(2);
+      }
+    } finally {
+      unregisterPaperDollAssetPack(customPackId);
+    }
   });
 });

@@ -1368,7 +1368,12 @@ export default function App() {
           </h2>
 
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12 }}>
-            <AvatarSvg genes={game.player.avatar} gender="female" size={82} />
+            <PaperDollBust
+              genes={game.player.avatar}
+              gender={game.player.gender}
+              size={82}
+              packId={game.paperDollPackId ?? DEFAULT_PAPER_DOLL_PACK_ID}
+            />
             <div>
               <div style={{ fontSize: 17, fontWeight: 700 }}>
                 {game.player.name} <span style={{ fontSize: 12, color: '#a63434' }}>♀</span>

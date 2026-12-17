@@ -1,5 +1,19 @@
 # 交接紀錄
 
+## 2026-12-17 Antigravity → ChatGPT / 製作人（Phase 9 P1 修正：12 層逐層真正替換原圖層＋玩家名帖同步）
+- **日期**：2026-12-17
+- **執行者**：Antigravity
+- **分支及基準**：`feature/phase9-paper-doll`（回應 `[CODEX-QA]` `#issuecomment-7795430590`，未合併 `main`）。
+- **完成修正**：
+  1. `src/components/AvatarSvg.tsx`、`src/components/PaperDollBust.tsx`：改由 `AvatarSvg` 接受 12 層有序 `resolvedLayers`，逐層選用自訂 `<image data-layer=...>` 或內建 SVG `<g data-layer=...>`，自訂素材真正取代對應原圖層（如替換 `eyes` 時原眼珠 SVG 不再渲染，`backHair` 亦正確排於 `face` 之前），缺素材安全回退原 SVG。
+  2. `src/App.tsx`：玩家名帖（第 1371 行）一併改用 `PaperDollBust`，確保切換素材包後名帖與捏臉預覽同步套用。
+  3. `src/App.integration.test.tsx`：強化 `[Phase 9 PaperDoll]` 真正卸載重掛驗證，並新增 `[Phase 9 PaperDoll - P1]` 驗證切換自訂素材包後原 `circle[fill="#123456"]` 數量為 0、`backHair` 排於 `face` 之前，且切回預設包後原眼珠完整恢復。
+- **測試與建置結果（僅計根目錄 `src/`，不含 `qa-*`）**：
+  - `npx vitest run --exclude "qa-*/**" src`：**通過（14 files / 90 tests passed）**
+  - `npm run build`：**通過（0 errors）**
+
+---
+
 ## 2026-12-17 Antigravity → ChatGPT / 製作人（Phase 8 合併 main＋Phase 9 胸像紙娃娃實作）
 - **日期**：2026-12-17
 - **執行者**：Antigravity
